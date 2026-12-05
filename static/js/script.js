@@ -46,14 +46,11 @@ function getPositiveNumber(id, label, allowZero = false) {
 function showCalculatorResult(id, content, isError = false) {
     const result = document.getElementById(id);
 
+    if (!result) return;
+
     result.textContent = content;
     result.classList.add("show");
-
-    if (isError) {
-        result.classList.add("error");
-    } else {
-        result.classList.remove("error");
-    }
+    result.classList.toggle("error", isError);
 }
 
 // Simple Interest: SI = (P × R × T) / 100
@@ -89,10 +86,18 @@ function calculateCompoundInterest() {
             document.getElementById("ci-frequency").value
         );
 
+        if (!Number.isFinite(frequency) || frequency <= 0) {
+            throw new Error("Please select a valid compounding frequency.");
+        }
+
         const amount = principal * Math.pow(
             1 + rate / (100 * frequency),
             frequency * time
         );
+
+        if (!Number.isFinite(amount)) {
+            throw new Error("The entered values are too large to calculate.");
+        }
 
         const interest = amount - principal;
 
@@ -117,6 +122,11 @@ function calculateEMI() {
         const years = getPositiveNumber("emi-years", "loan duration");
 
         const months = years * 12;
+
+        if (!Number.isFinite(months) || months <= 0) {
+            throw new Error("Please enter a valid loan duration.");
+        }
+
         const monthlyRate = annualRate / (12 * 100);
 
         let emi;
@@ -126,6 +136,10 @@ function calculateEMI() {
         } else {
             const factor = Math.pow(1 + monthlyRate, months);
             emi = principal * monthlyRate * factor / (factor - 1);
+        }
+
+        if (!Number.isFinite(emi)) {
+            throw new Error("The entered values are too large to calculate.");
         }
 
         const totalPayment = emi * months;
@@ -177,21 +191,23 @@ function calculateSavingsGoal() {
     }
 }
 
-// Dismissible application notifications.
+// Dismiss application notifications.
 document.addEventListener("click", function (event) {
     const closeButton = event.target.closest(".flash-close");
+
     if (!closeButton) return;
 
     const message = closeButton.closest(".flash-message");
+
     if (message) {
-        message.classList.add("flash-dismissed");
-        window.setTimeout(() => message.remove(), 180);
+        message.remove();
     }
 });
 
-// Allow Enter to run the relevant calculator without submitting the page.
+// Allow Enter to run the relevant calculator.
 document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter") return;
+
     const field = event.target;
     if (!field || !field.id) return;
 
@@ -212,36 +228,42 @@ document.addEventListener("keydown", function (event) {
     };
 
     const action = calculatorActions[field.id];
+
     if (action) {
         event.preventDefault();
         action();
     }
 });
 
-// Improve keyboard usability for forms: Enter submits single-line fields,
-// while Enter in a textarea continues to create a new line.
+// Allow Enter to submit ordinary forms.
+// Enter in textareas still creates a new line.
 document.addEventListener("keydown", function (event) {
     if (event.key !== "Enter" || event.shiftKey) return;
+
     const field = event.target;
-    if (!field || field.tagName === "TEXTAREA" || field.tagName === "BUTTON") return;
+
+    if (
+        !field ||
+        field.tagName === "TEXTAREA" ||
+        field.tagName === "BUTTON"
+    ) return;
+
     if (field.closest(".calculator-fields")) return;
+
     const form = field.closest("form");
-    if (!form || field.type === "submit" || field.type === "button") return;
-    if (field.tagName === "SELECT") return;
+
+    if (
+        !form ||
+        field.type === "submit" ||
+        field.type === "button" ||
+        field.tagName === "SELECT"
+    ) return;
+
     event.preventDefault();
-    if (typeof form.requestSubmit === "function") form.requestSubmit();
-    else form.submit();
-});
 
-// Close notification messages when the × button is clicked.
-document.addEventListener("click", function (event) {
-    const closeButton = event.target.closest(".flash-close");
-
-    if (closeButton) {
-        const notification = closeButton.closest(".flash-message");
-
-        if (notification) {
-            notification.remove();
-        }
+    if (typeof form.requestSubmit === "function") {
+        form.requestSubmit();
+    } else {
+        form.submit();
     }
 });

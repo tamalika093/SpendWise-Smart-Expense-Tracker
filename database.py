@@ -285,35 +285,81 @@ def get_expense_breakdown(user_id):
 
     return breakdown
 
+
 def backup_database():
-    db_path = current_app.config["DATABASE"]
+    db_path = os.path.abspath(current_app.config["DATABASE"])
 
     backup_dir = os.path.abspath("backups")
     os.makedirs(backup_dir, exist_ok=True)
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+
     backup_path = os.path.join(
         backup_dir,
         f"spendwise_backup_{timestamp}.db"
     )
 
-    source = sqlite3.connect(db_path)
+    source = sqlite3.connect(db_path, timeout=30)
     destination = sqlite3.connect(backup_path)
 
     try:
+        # Create a consistent SQLite backup.
         source.backup(destination)
+
+        # Verify backup integrity.
+        integrity = destination.execute(
+            "PRAGMA integrity_check"
+        ).fetchone()[0]
+
+        if integrity != "ok":
+            raise ValueError("Database backup integrity check failed.")
+
+    except Exception:
+        if os.path.exists(backup_path):
+            os.remove(backup_path)
+        raise
+
     finally:
         destination.close()
         source.close()
 
+    # Keep only the latest 10 backups.
+    cleanup_old_backups()
+
     return backup_path
 
 
-def restore_database(backup_path):
-    db_path = current_app.config["DATABASE"]
+def cleanup_old_backups(keep=10):
+    backup_dir = os.path.abspath("backups")
 
+    if not os.path.isdir(backup_dir):
+        return
+
+    backup_files = [
+        os.path.join(backup_dir, filename)
+        for filename in os.listdir(backup_dir)
+        if filename.startswith("spendwise_backup_")
+        and filename.endswith(".db")
+        and os.path.isfile(os.path.join(backup_dir, filename))
+    ]
+
+    # Sort newest first.
+    backup_files.sort(
+        key=os.path.getmtime,
+        reverse=True
+    )
+
+    # Remove backups beyond the retention limit.
+    for old_backup in backup_files[keep:]:
+        os.remove(old_backup)
+
+
+
+
+
+def restore_database(backup_path):
+    db_path = os.path.abspath(current_app.config["DATABASE"])
     backup_path = os.path.abspath(backup_path)
-    db_path = os.path.abspath(db_path)
 
     if not os.path.isfile(backup_path):
         raise FileNotFoundError("Backup file was not found.")
@@ -321,26 +367,66 @@ def restore_database(backup_path):
     if backup_path == db_path:
         raise ValueError("Cannot restore the database from itself.")
 
-    # Check that the backup database is valid.
+    temp_path = db_path + ".restore_tmp"
+
+    # Validate backup database.
     source = sqlite3.connect(backup_path)
 
     try:
-        result = source.execute("PRAGMA integrity_check").fetchone()[0]
+        integrity = source.execute(
+            "PRAGMA integrity_check"
+        ).fetchone()[0]
 
-        if result != "ok":
-            raise ValueError("The backup database failed its integrity check.")
+        if integrity != "ok":
+            raise ValueError("Backup database is corrupted.")
 
-        # Create a safety backup before restoring.
+        # Verify required tables exist.
+        tables = {
+            row[0] for row in source.execute("""
+                SELECT name
+                FROM sqlite_master
+                WHERE type = 'table'
+            """).fetchall()
+        }
+
+        if not {"users", "transactions"}.issubset(tables):
+            raise ValueError("Backup database has missing tables.")
+
+        # Create safety backup before restoration.
         safety_backup_path = backup_database()
 
-        destination = sqlite3.connect(db_path)
+        # Remove previous temporary database and sidecar files.
+        for path in (temp_path, temp_path + "-wal", temp_path + "-shm"):
+            if os.path.exists(path):
+                os.remove(path)
+
+        # Restore into temporary database.
+        destination = sqlite3.connect(temp_path)
 
         try:
             source.backup(destination)
+
+            restored_integrity = destination.execute(
+                "PRAGMA integrity_check"
+            ).fetchone()[0]
+
+            if restored_integrity != "ok":
+                raise ValueError("Restored database verification failed.")
+
+            destination.execute("PRAGMA journal_mode = DELETE")
+
         finally:
             destination.close()
 
     finally:
         source.close()
+
+    # Remove old WAL sidecars after the application is stopped.
+    for path in (db_path + "-wal", db_path + "-shm"):
+        if os.path.exists(path):
+            os.remove(path)
+
+    # Replace original database.
+    os.replace(temp_path, db_path)
 
     return safety_backup_path

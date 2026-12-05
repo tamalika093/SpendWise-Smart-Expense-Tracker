@@ -1,7 +1,9 @@
 import os
 import re
-from datetime import date
-
+import math
+from datetime import date, timedelta
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from flask import (
     Flask,
     render_template,
@@ -16,7 +18,9 @@ from flask_wtf.csrf import CSRFProtect
 
 from database import (
     initialize_database,
+    backup_database,
     register_user,
+    get_user_by_email,
     verify_user,
     add_transaction,
     get_user_transactions,
@@ -30,10 +34,12 @@ from database import (
 
 app = Flask(__name__, instance_relative_config=True)
 
-app.config["SECRET_KEY"] = os.environ.get(
-    "SECRET_KEY",
-    "dev-only-change-this-secret-key"
-)
+secret_key = os.environ.get("SECRET_KEY")
+
+if not secret_key:
+    raise RuntimeError("SECRET_KEY environment variable is not configured.")
+
+app.config["SECRET_KEY"] = secret_key
 
 app.config["DATABASE"] = os.path.join(
     app.instance_path,
@@ -42,8 +48,27 @@ app.config["DATABASE"] = os.path.join(
 
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+
+# Session expires after 30 minutes of inactivity.
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=30)
+
+# Refresh the expiration while the user remains active.
+app.config["SESSION_REFRESH_EACH_REQUEST"] = True
+
+# Enable HTTPS-only cookies in production.
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.environ.get("APP_ENV") == "production"
+)
 
 csrf = CSRFProtect(app)
+
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    default_limits=[],
+    storage_uri="memory://"
+)
 
 
 with app.app_context():
@@ -61,49 +86,106 @@ CATEGORIES = [
     "Other"
 ]
 
+def validate_password(password):
+    if not password:
+        return "Password is required."
+
+    if len(password) < 12:
+        return "Password must contain at least 12 characters."
+
+    if len(password) > 128:
+        return "Password cannot exceed 128 characters."
+
+    return None
 
 # SHARED TRANSACTION VALIDATION
 
 def validate_transaction_form():
     transaction_type = request.form.get(
         "transaction_type", ""
-    ).lower()
+    ).strip().lower()
 
-    category = request.form.get("category", "")
-    description = request.form.get("description", "").strip()
-    amount_text = request.form.get("amount", "").strip()
-    transaction_date = request.form.get("transaction_date", "")
+    category = request.form.get(
+        "category", ""
+    ).strip()
+
+    description = request.form.get(
+        "description", ""
+    ).strip()
+
+    amount_text = request.form.get(
+        "amount", ""
+    ).strip()
+
+    transaction_date = request.form.get(
+        "transaction_date", ""
+    ).strip()
+
+    if transaction_type not in ("income", "expense"):
+        return None, "Invalid transaction type."
+
+    if category not in CATEGORIES:
+        return None, "Invalid transaction category."
+
+    if len(description) > 200:
+        return None, "Description cannot exceed 200 characters."
 
     try:
         amount = float(amount_text)
     except (ValueError, TypeError):
-        amount = 0
+        return None, "Enter a valid amount."
 
-    if transaction_type not in ["income", "expense"]:
-        return None, "Please select a valid transaction type."
+    if not math.isfinite(amount):
+        return None, "Amount must be a finite number."
 
-    if category not in CATEGORIES:
-        return None, "Please select a valid category."
-
-    if not 0 < amount <= 1000000000:
-        return None, "Please enter a valid positive amount."
+    if not 0 < amount <= 1_000_000_000:
+        return None, "Amount must be greater than 0 and within the allowed limit."
 
     try:
-        date.fromisoformat(transaction_date)
+        parsed_date = date.fromisoformat(transaction_date)
     except (ValueError, TypeError):
-        return None, "Please select a valid transaction date."
+        return None, "Enter a valid transaction date."
 
-    if len(description) > 200:
-        return None, "Description must be 200 characters or fewer."
+    if parsed_date < date(1900, 1, 1):
+        return None, "Transaction date cannot be before 1 January 1900."
+
+    if parsed_date > date.today():
+        return None, "Transaction date cannot be in the future."
 
     return {
-        "amount": amount,
         "transaction_type": transaction_type,
         "category": category,
         "description": description,
+        "amount": amount,
         "transaction_date": transaction_date
     }, None
 
+# Security headers
+
+@app.after_request
+def add_security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+
+    response.headers["Permissions-Policy"] = (
+        "camera=(), microphone=(), geolocation=()"
+    )
+
+    response.headers["Content-Security-Policy-Report-Only"] = (
+        "default-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'none'; "
+        "form-action 'self'"
+    )
+
+    if os.environ.get("APP_ENV") == "production":
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
+
+    return response
 
 # HOME
 
@@ -115,18 +197,29 @@ def home():
     return redirect(url_for("login"))
 
 
+
 # REGISTER
 
 @app.route("/register", methods=["GET", "POST"])
+@limiter.limit("10 per hour", methods=["POST"])
 def register():
-    if "user_id" in session:
+
+    if session.get("user_id"):
         return redirect(url_for("dashboard"))
+
+    form_data = {
+        "name": "",
+        "email": ""
+    }
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
+
+        form_data["name"] = name
+        form_data["email"] = email
 
         if not name or not email or not password or not confirm_password:
             flash("Please fill in all fields.", "error")
@@ -139,27 +232,54 @@ def register():
         ):
             flash("Please enter a valid email address.", "error")
 
-        elif len(password) < 8:
-            flash("Password must contain at least 8 characters.", "error")
-
-        elif password != confirm_password:
-            flash("Passwords do not match.", "error")
-
         else:
-            success, message = register_user(name, email, password)
+            password_error = validate_password(password)
 
-            if success:
-                flash(message, "success")
-                return redirect(url_for("login"))
+            if password_error:
+                flash(password_error, "error")
 
-            flash(message, "error")
+            elif password != confirm_password:
+                flash("Passwords do not match.", "error")
 
-    return render_template("register.html")
+            else:
+                success, message = register_user(name, email, password)
+
+                if success:
+                    user = get_user_by_email(email)
+
+                    if user is None:
+                        flash(
+                            "Your account was created, but automatic sign-in "
+                            "failed. Please log in.",
+                            "warning"
+                        )
+                        return redirect(url_for("login"))
+
+                    session.clear()
+                    session.permanent = True
+                    session["user_id"] = user["id"]
+                    session["user_name"] = user["name"]
+                    session["user_email"] = user["email"]
+
+                    flash(
+                        "Account created successfully! Welcome to SpendWise.",
+                        "success"
+                    )
+
+                    return redirect(url_for("dashboard"))
+
+                flash(message, "error")
+
+    return render_template(
+        "register.html",
+        form_data=form_data
+    )
 
 
 # LOGIN
 
 @app.route("/login", methods=["GET", "POST"])
+@limiter.limit("5 per minute", methods=["POST"])
 def login():
     if "user_id" in session:
         return redirect(url_for("dashboard"))
@@ -172,6 +292,7 @@ def login():
 
         if user:
             session.clear()
+            session.permanent = True
             session["user_id"] = user["id"]
             session["user_name"] = user["name"]
             session["user_email"] = user["email"]
@@ -308,28 +429,54 @@ def add_transaction_page():
         flash("Please log in first.", "error")
         return redirect(url_for("login"))
 
+    form_data = {
+        "transaction_type": "",
+        "category": "",
+        "description": "",
+        "amount": "",
+        "transaction_date": date.today().isoformat()
+    }
+
     if request.method == "POST":
+
+        # Preserve submitted values if validation fails.
+        form_data = {
+            "transaction_type": request.form.get("transaction_type", ""),
+            "category": request.form.get("category", ""),
+            "description": request.form.get("description", ""),
+            "amount": request.form.get("amount", ""),
+            "transaction_date": request.form.get("transaction_date", "")
+        }
+
         transaction, error = validate_transaction_form()
 
         if error:
             flash(error, "error")
-        else:
-            add_transaction(
-                session["user_id"],
-                transaction["amount"],
-                transaction["transaction_type"],
-                transaction["category"],
-                transaction["description"],
-                transaction["transaction_date"]
+
+            return render_template(
+                "add_transaction.html",
+                categories=CATEGORIES,
+                today=date.today().isoformat(),
+                form_data=form_data
             )
 
-            flash("Transaction added successfully!", "success")
-            return redirect(url_for("dashboard"))
+        add_transaction(
+            session["user_id"],
+            transaction["amount"],
+            transaction["transaction_type"],
+            transaction["category"],
+            transaction["description"],
+            transaction["transaction_date"]
+        )
+
+        flash("Transaction added successfully!", "success")
+        return redirect(url_for("dashboard"))
 
     return render_template(
         "add_transaction.html",
         categories=CATEGORIES,
-        today=date.today().isoformat()
+        today=date.today().isoformat(),
+        form_data=form_data
     )
 
 
@@ -447,4 +594,20 @@ def logout():
 # RUN APPLICATION
 
 if __name__ == "__main__":
-    app.run(debug=True)
+
+    with app.app_context():
+
+        # Initialize database if not already initialized earlier.
+        initialize_database()
+
+        # Create automatic startup backup.
+        backup_path = backup_database()
+
+        print("\nSpendWise automatic backup created:")
+        print(backup_path)
+
+    # Disable the reloader to prevent duplicate startup backups.
+    app.run(
+    debug=os.environ.get("APP_ENV") != "production",
+    use_reloader=False
+)
