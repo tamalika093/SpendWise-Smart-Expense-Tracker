@@ -1,0 +1,540 @@
+{% extends "base.html" %}
+
+{% block title %}Finance Calculator | SpendWise{% endblock %}
+
+{% block extra_head %}
+<style>
+    /* Finance Calculator page only */
+    .finance-calculator-page {
+        max-width: 1050px;
+        margin: 0 auto;
+    }
+
+    .finance-calculator-page .page-heading {
+        margin-bottom: 18px;
+    }
+
+    .finance-calculator-page .page-heading h1 {
+        margin-bottom: 7px;
+    }
+
+    .finance-calculator-page .page-subtitle {
+        margin: 0;
+    }
+
+    /* Calculator navigation */
+    .finance-tool-switcher {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 9px;
+        margin: 22px 0 14px;
+        padding: 7px;
+        background: #eaf0fb;
+        border: 1px solid #dce5f5;
+        border-radius: 14px;
+    }
+
+    .finance-tool-tab {
+        min-height: 44px;
+        padding: 9px 10px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: #42516b;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background .18s ease, color .18s ease;
+    }
+
+    .finance-tool-tab:hover {
+        background: rgba(255,255,255,.7);
+        color: #17336b;
+    }
+
+    .finance-tool-tab[aria-selected="true"] {
+        background: #fff;
+        color: #1d4ed8;
+        box-shadow: 0 3px 10px rgba(26,47,91,.10);
+    }
+
+    /* Active calculator card */
+    .finance-tool-panel {
+        display: none;
+        padding: 22px;
+        border: 1px solid #dfe7f4;
+        border-radius: 16px;
+        background: linear-gradient(135deg, #fff 0%, #f8faff 100%);
+        box-shadow: 0 9px 25px rgba(26,47,91,.07);
+    }
+
+    .finance-tool-panel.active {
+        display: block;
+    }
+    
+    .finance-tool-heading {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+
+    .finance-tool-icon {
+        display: grid;
+        place-items: center;
+        width: 43px;
+        height: 43px;
+        flex: 0 0 43px;
+        border-radius: 12px;
+        background: #edf3ff;
+        font-size: 21px;
+    }
+
+    .finance-tool-heading h2 {
+        margin: 0 0 4px;
+        color: #172554;
+        font-size: 19px;
+        font-weight: 800;
+    }
+
+    .finance-tool-heading p {
+        margin: 0;
+        color: #64748b;
+        font-size: 12px;
+        line-height: 1.45;
+    }
+
+    /* Compact input layout */
+    .finance-tool-panel .calculator-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+        align-items: end;
+    }
+
+    .finance-tool-panel .finance-field {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .finance-tool-panel .calculator-fields label {
+        margin: 0;
+        color: #334155;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .finance-tool-panel .calculator-fields input,
+    .finance-tool-panel .calculator-fields select {
+        min-width: 0;
+        width: 100%;
+        min-height: 43px;
+        padding: 9px 11px;
+        border: 1px solid #d7e1f0;
+        border-radius: 9px;
+        background: #fff;
+        color: #172554;
+        font: inherit;
+        font-size: 14px;
+    }
+
+    .finance-tool-panel .calculator-fields input:focus,
+    .finance-tool-panel .calculator-fields select:focus {
+        outline: none;
+        border-color: #4775eb;
+        box-shadow: 0 0 0 3px rgba(53,104,232,.12);
+    }
+
+    /* Calculate button */
+    .finance-tool-panel .calculator-fields .primary-button {
+        grid-column: 1 / -1;
+        width: 100%;
+        min-height: 46px;
+        margin-top: 5px;
+        border-radius: 10px;
+    }
+
+    /* Results */
+    .finance-tool-panel .calculator-result {
+        grid-column: 1 / -1;
+        margin-top: 3px;
+        padding: 14px 16px;
+        border: 1px solid #cbdafa;
+        border-left: 4px solid #3568e8;
+        border-radius: 10px;
+        background: #eef4ff;
+        color: #17336b;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+    }
+
+    .finance-tool-panel .calculator-result:empty {
+        display: none;
+    }
+
+    .finance-tool-panel .calculator-result.error {
+        border-color: #fecdd3;
+        border-left-color: #e11d48;
+        background: #fff1f2;
+        color: #be123c;
+    }
+
+    .finance-calculator-note {
+        margin: 14px 0 22px;
+        color: #64748b;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    /* Mobile layout */
+    @media (max-width: 600px) {
+        .finance-calculator-page .page-heading {
+            margin-bottom: 14px;
+        }
+
+        .finance-tool-switcher {
+            display: flex;
+            gap: 6px;
+            margin: 16px 0 11px;
+            padding: 5px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .finance-tool-switcher::-webkit-scrollbar {
+            display: none;
+        }
+
+        .finance-tool-tab {
+            flex: 1 0 auto;
+            min-width: 76px;
+            min-height: 42px;
+            padding: 8px 9px;
+            font-size: 11px;
+        }
+
+        .finance-tool-panel {
+            padding: 15px;
+            border-radius: 13px;
+        }
+
+        .finance-tool-heading {
+            margin-bottom: 14px;
+        }
+
+        .finance-tool-heading h2 {
+            font-size: 17px;
+        }
+
+        .finance-tool-heading p {
+            font-size: 11px;
+        }
+
+        .finance-tool-panel .calculator-fields {
+            gap: 10px;
+        }
+
+        .finance-tool-panel .calculator-fields label {
+            font-size: 11px;
+            line-height: 1.35;
+        }
+
+        .finance-tool-panel .calculator-fields input,
+        .finance-tool-panel .calculator-fields select {
+            min-height: 41px;
+            padding: 8px;
+            font-size: 13px;
+        }
+
+        .finance-tool-panel .calculator-fields .primary-button {
+            min-height: 45px;
+            margin-top: 6px;
+        }
+
+        .finance-tool-panel .calculator-result {
+            padding: 11px 12px;
+            font-size: 13px;
+        }
+    }
+
+    @media (max-width: 350px) {
+        .finance-tool-panel .calculator-fields {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="finance-calculator-page">
+
+    <section class="page-heading">
+        <div>
+            <p class="eyebrow">TOOLS FOR SMARTER MONEY DECISIONS</p>
+            <h1>Finance Calculator</h1>
+            <p class="page-subtitle">
+                Plan your money, understand your loans, and reach your savings goals.
+            </p>
+        </div>
+    </section>
+
+    <!-- Calculator selection -->
+    <div class="finance-tool-switcher" role="tablist" aria-label="Choose a calculator">
+
+        <button type="button"
+                class="finance-tool-tab"
+                id="tab-simple"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-simple"
+                data-target="simple">
+            Simple Interest
+        </button>
+
+        <button type="button"
+                class="finance-tool-tab"
+                id="tab-compound"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-compound"
+                data-target="compound">
+            Compound Interest
+        </button>
+
+        <button type="button"
+                class="finance-tool-tab"
+                id="tab-emi"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-emi"
+                data-target="emi">
+            EMI
+        </button>
+
+        <button type="button"
+                class="finance-tool-tab"
+                id="tab-savings"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-savings"
+                data-target="savings">
+            Savings Goal
+        </button>
+
+    </div>
+
+    <!-- Simple Interest -->
+    <section class="finance-tool-panel active"
+             id="panel-simple"
+             role="tabpanel"
+             aria-labelledby="tab-simple"
+             data-tool="simple">
+
+        <div class="finance-tool-heading">
+            <span class="finance-tool-icon">📈</span>
+            <div>
+                <h2>Simple Interest</h2>
+                <p>Calculate interest on your principal amount.</p>
+            </div>
+        </div>
+
+        <div class="calculator-fields">
+
+            <div class="finance-field">
+                <label for="si-principal">Principal Amount (₹)</label>
+                <input type="number" id="si-principal" min="0" step="any" placeholder="e.g. 10000">
+            </div>
+
+            <div class="finance-field">
+                <label for="si-rate">Annual Interest Rate (%)</label>
+                <input type="number" id="si-rate" min="0" step="any" placeholder="e.g. 5">
+            </div>
+
+            <div class="finance-field">
+                <label for="si-time">Time (Years)</label>
+                <input type="number" id="si-time" min="0" step="any" placeholder="e.g. 2">
+            </div>
+
+            <button type="button" class="primary-button" onclick="calculateSimpleInterest()">
+                Calculate Interest
+            </button>
+
+            <div id="si-result" class="calculator-result" aria-live="polite"></div>
+
+        </div>
+    </section>
+
+    <!-- Compound Interest -->
+    <section class="finance-tool-panel"
+             id="panel-compound"
+             role="tabpanel"
+             aria-labelledby="tab-compound"
+             data-tool="compound"
+             hidden>
+
+        <div class="finance-tool-heading">
+            <span class="finance-tool-icon">💹</span>
+            <div>
+                <h2>Compound Interest</h2>
+                <p>See how your investment grows over time.</p>
+            </div>
+        </div>
+
+        <div class="calculator-fields">
+
+            <div class="finance-field">
+                <label for="ci-principal">Principal Amount (₹)</label>
+                <input type="number" id="ci-principal" min="0" step="any" placeholder="e.g. 10000">
+            </div>
+
+            <div class="finance-field">
+                <label for="ci-rate">Annual Interest Rate (%)</label>
+                <input type="number" id="ci-rate" min="0" step="any" placeholder="e.g. 8">
+            </div>
+
+            <div class="finance-field">
+                <label for="ci-time">Time (Years)</label>
+                <input type="number" id="ci-time" min="0" step="any" placeholder="e.g. 5">
+            </div>
+
+            <div class="finance-field">
+                <label for="ci-frequency">Compounding Frequency</label>
+                <select id="ci-frequency">
+                    <option value="1">Annually</option>
+                    <option value="2">Half-yearly</option>
+                    <option value="4">Quarterly</option>
+                    <option value="12">Monthly</option>
+                </select>
+            </div>
+
+            <button type="button" class="primary-button" onclick="calculateCompoundInterest()">
+                Calculate Growth
+            </button>
+
+            <div id="ci-result" class="calculator-result" aria-live="polite"></div>
+
+        </div>
+    </section>
+
+    <!-- EMI Calculator -->
+    <section class="finance-tool-panel"
+             id="panel-emi"
+             role="tabpanel"
+             aria-labelledby="tab-emi"
+             data-tool="emi"
+             hidden>
+
+        <div class="finance-tool-heading">
+            <span class="finance-tool-icon">🏠</span>
+            <div>
+                <h2>EMI Calculator</h2>
+                <p>Estimate your monthly loan payment.</p>
+            </div>
+        </div>
+
+        <div class="calculator-fields">
+
+            <div class="finance-field">
+                <label for="emi-principal">Loan Amount (₹)</label>
+                <input type="number" id="emi-principal" min="0" step="any" placeholder="e.g. 500000">
+            </div>
+
+            <div class="finance-field">
+                <label for="emi-rate">Annual Interest Rate (%)</label>
+                <input type="number" id="emi-rate" min="0" step="any" placeholder="e.g. 9">
+            </div>
+
+            <div class="finance-field">
+                <label for="emi-years">Loan Duration (Years)</label>
+                <input type="number" id="emi-years" min="0" step="any" placeholder="e.g. 10">
+            </div>
+
+            <button type="button" class="primary-button" onclick="calculateEMI()">
+                Calculate EMI
+            </button>
+
+            <div id="emi-result" class="calculator-result" aria-live="polite"></div>
+
+        </div>
+    </section>
+
+    <!-- Savings Goal -->
+    <section class="finance-tool-panel"
+             id="panel-savings"
+             role="tabpanel"
+             aria-labelledby="tab-savings"
+             data-tool="savings"
+             hidden>
+
+        <div class="finance-tool-heading">
+            <span class="finance-tool-icon">🎯</span>
+            <div>
+                <h2>Savings Goal</h2>
+                <p>Find out how much to save every month.</p>
+            </div>
+        </div>
+
+        <div class="calculator-fields">
+
+            <div class="finance-field">
+                <label for="savings-target">Target Amount (₹)</label>
+                <input type="number" id="savings-target" min="0" step="any" placeholder="e.g. 100000">
+            </div>
+
+            <div class="finance-field">
+                <label for="savings-current">Current Savings (₹)</label>
+                <input type="number" id="savings-current" min="0" step="any" placeholder="e.g. 20000" value="0">
+            </div>
+
+            <div class="finance-field">
+                <label for="savings-months">Time to Reach Goal (Months)</label>
+                <input type="number" id="savings-months" min="1" step="1" placeholder="e.g. 12">
+            </div>
+
+            <button type="button" class="primary-button" onclick="calculateSavingsGoal()">
+                Calculate Monthly Savings
+            </button>
+
+            <div id="savings-result" class="calculator-result" aria-live="polite"></div>
+
+        </div>
+    </section>
+
+    <p class="finance-calculator-note">
+        Note: These calculators provide estimates for planning purposes.
+        Actual returns, loan payments, fees, and financial terms may vary.
+    </p>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    (function () {
+        const tabs = document.querySelectorAll('.finance-tool-tab');
+        const panels = document.querySelectorAll('.finance-tool-panel');
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener('click', function () {
+                const target = tab.dataset.target;
+
+                tabs.forEach(function (item) {
+                    const selected = item === tab;
+                    item.setAttribute('aria-selected', selected ? 'true' : 'false');
+                });
+
+                panels.forEach(function (panel) {
+                    const active = panel.dataset.tool === target;
+                    panel.classList.toggle('active', active);
+                    panel.hidden = !active;
+                });
+            });
+        });
+    })();
+</script>
+{% endblock %}
