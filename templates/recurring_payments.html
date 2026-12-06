@@ -1,0 +1,533 @@
+{% extends "base.html" %}
+
+{% block title %}Recurring Payments | SpendWise{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">NEVER MISS A PAYMENT</p>
+        <h1>Recurring Payments</h1>
+        <p class="page-subtitle">
+            Organize your regular bills, EMIs, subscriptions and payment dates.
+        </p>
+    </div>
+</section>
+
+<!-- REMINDER SUMMARY -->
+
+<section class="recurring-summary-grid">
+
+    <article class="recurring-summary-card">
+        <span>Active Payments</span>
+        <h2>{{ overview.active_count }}</h2>
+        <p>Currently being tracked</p>
+    </article>
+
+    <article class="recurring-summary-card recurring-warning-card">
+        <span>Overdue</span>
+        <h2>{{ overview.overdue_count }}</h2>
+        <p>Past their due date</p>
+    </article>
+
+    <article class="recurring-summary-card">
+        <span>Due Today</span>
+        <h2>{{ overview.due_today_count }}</h2>
+        <p>Payments due today</p>
+    </article>
+
+    <article class="recurring-summary-card">
+        <span>Coming Up</span>
+        <h2>{{ overview.upcoming_count }}</h2>
+        <p>Within their reminder window</p>
+    </article>
+
+</section>
+
+<!-- SMART REMINDERS -->
+
+<section class="panel recurring-reminders-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Smart Payment Reminders</h3>
+            <p>Payments that need your attention.</p>
+        </div>
+
+        <span class="panel-tag">
+            {{ overview.attention_count }} reminder(s)
+        </span>
+    </div>
+
+    {% if overview.attention_payments %}
+
+    <div class="recurring-reminder-list">
+
+        {% for item in overview.attention_payments %}
+
+        <article class="recurring-reminder-item">
+
+            <div class="recurring-reminder-main">
+                <strong>{{ item["name"] }}</strong>
+
+                <span>
+                    ₹{{ "%.2f"|format(item["amount"]) }}
+                    · {{ item["payment_type"] }}
+                </span>
+            </div>
+
+            <div class="recurring-reminder-date">
+                {% if item["status"] == "overdue" %}
+                    <span class="recurring-status recurring-overdue">
+                        Overdue by {{ item["days_until_due"]|abs }} day(s)
+                    </span>
+                {% elif item["status"] == "due_today" %}
+                    <span class="recurring-status recurring-due">
+                        Due today
+                    </span>
+                {% else %}
+                    <span class="recurring-status recurring-upcoming">
+                        Due in {{ item["days_until_due"] }} day(s)
+                    </span>
+                {% endif %}
+
+                <strong>
+                    {{ item["due_date_object"].strftime("%d %b %Y") }}
+                </strong>
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <h4>You're all caught up!</h4>
+        <p>No recurring payments need attention right now.</p>
+    </div>
+
+    {% endif %}
+
+</section>
+
+<!-- ADD PAYMENT FORM -->
+
+<section class="panel recurring-form-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Add a Recurring Payment</h3>
+            <p>Create a schedule for a bill or regular payment.</p>
+        </div>
+    </div>
+
+    <form
+        action="{{ url_for('add_recurring_payment_page') }}"
+        method="POST"
+        class="recurring-form"
+    >
+
+        <input
+            type="hidden"
+            name="csrf_token"
+            value="{{ csrf_token() }}"
+        >
+
+        <div class="recurring-form-grid">
+
+            <div class="form-group">
+                <label for="recurring_name">Payment Name</label>
+                <input
+                    type="text"
+                    id="recurring_name"
+                    name="name"
+                    maxlength="100"
+                    required
+                    placeholder="Example: Home Rent"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="payment_type">Payment Type</label>
+                <select id="payment_type" name="payment_type" required>
+                    <option value="">Choose type</option>
+                    <option value="Rent">Rent</option>
+                    <option value="EMI">EMI</option>
+                    <option value="Utility">Utility Bill</option>
+                    <option value="Subscription">Subscription</option>
+                    <option value="Insurance">Insurance</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="recurring_category">Expense Category</label>
+                <select
+                    id="recurring_category"
+                    name="category"
+                    required
+                >
+                    <option value="">Choose category</option>
+                    <option value="Food">Food</option>
+                    <option value="Travel">Travel</option>
+                    <option value="Shopping">Shopping</option>
+                    <option value="Education">Education</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="recurring_amount">Amount (₹)</label>
+                <input
+                    type="number"
+                    id="recurring_amount"
+                    name="amount"
+                    min="0.01"
+                    max="1000000000"
+                    step="0.01"
+                    required
+                    placeholder="Example: 2500"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="frequency">Frequency</label>
+                <select id="frequency" name="frequency" required>
+                    <option value="">Choose frequency</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="quarterly">Every 3 months</option>
+                    <option value="yearly">Yearly</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="next_due_date">Next Due Date</label>
+                <input
+                    type="date"
+                    id="next_due_date"
+                    name="next_due_date"
+                    min="1900-01-01"
+                    required
+                    value="{{ today }}"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="reminder_days">Remind Me Before</label>
+                <select
+                    id="reminder_days"
+                    name="reminder_days"
+                    required
+                >
+                    <option value="0">On the due date</option>
+                    <option value="1">1 day before</option>
+                    <option value="3" selected>3 days before</option>
+                    <option value="7">7 days before</option>
+                    <option value="14">14 days before</option>
+                    <option value="30">30 days before</option>
+                </select>
+            </div>
+
+        </div>
+
+        <p class="recurring-form-help">
+            SpendWise will show an in-app reminder when the payment enters
+            its reminder window, on its due date, or after it becomes overdue.
+        </p>
+
+        <button type="submit" class="primary-button">
+            + Add Recurring Payment
+        </button>
+
+    </form>
+
+</section>
+
+<!-- ALL RECURRING PAYMENTS -->
+
+<section class="panel recurring-list-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Your Recurring Payments</h3>
+            <p>Manage schedules, payment status and reminders.</p>
+        </div>
+    </div>
+
+    {% if overview.payments %}
+
+    <div class="recurring-payment-list">
+
+        {% for item in overview.payments %}
+
+        <article class="recurring-payment-card">
+
+            <div class="recurring-payment-top">
+
+                <div>
+                    <h4>{{ item["name"] }}</h4>
+                    <p>
+                        {{ item["payment_type"] }}
+                        · {{ item["category"] }}
+                        · {{ item["frequency"]|capitalize }}
+                    </p>
+                </div>
+
+                <strong class="recurring-payment-amount">
+                    ₹{{ "%.2f"|format(item["amount"]) }}
+                </strong>
+
+            </div>
+
+            <div class="recurring-payment-facts">
+
+                <div>
+                    <span>Next Due Date</span>
+                    <strong>
+                        {{ item["due_date_object"].strftime("%d %B %Y") }}
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Reminder</span>
+                    <strong>
+                        {% if item["reminder_days"] == 0 %}
+                            On due date
+                        {% else %}
+                            {{ item["reminder_days"] }} day(s) before
+                        {% endif %}
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Payments Recorded</span>
+                    <strong>{{ item["payment_count"] }}</strong>
+                </div>
+
+                <div>
+                    <span>Last Paid</span>
+                    <strong>
+                        {{ item["last_paid_date"] or "Not paid yet" }}
+                    </strong>
+                </div>
+
+            </div>
+
+            <div class="recurring-payment-actions">
+
+                {% if not item["is_active"] %}
+
+                    <span class="recurring-status recurring-paused">
+                        Paused
+                    </span>
+
+                {% elif item["status"] == "overdue" %}
+
+                    <span class="recurring-status recurring-overdue">
+                        Overdue
+                    </span>
+
+                {% elif item["status"] == "due_today" %}
+
+                    <span class="recurring-status recurring-due">
+                        Due Today
+                    </span>
+
+                {% elif item["status"] == "upcoming" %}
+
+                    <span class="recurring-status recurring-upcoming">
+                        Upcoming
+                    </span>
+
+                {% else %}
+
+                    <span class="recurring-status recurring-scheduled">
+                        Scheduled
+                    </span>
+
+                {% endif %}
+
+                {% if item["is_active"] %}
+
+                <form
+                    action="{{ url_for(
+                        'mark_recurring_payment_paid_page',
+                        payment_id=item['id']
+                    ) }}"
+                    method="POST"
+                >
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token() }}"
+                    >
+
+                    <input
+                        type="hidden"
+                        name="expected_due_date"
+                        value="{{ item['next_due_date'] }}"
+                    >
+
+                    <button type="submit" class="recurring-paid-button">
+                        Mark Paid
+                    </button>
+                </form>
+
+                <form
+                    action="{{ url_for(
+                        'toggle_recurring_payment_page',
+                        payment_id=item['id']
+                    ) }}"
+                    method="POST"
+                >
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token() }}"
+                    >
+
+                    <input type="hidden" name="is_active" value="0">
+
+                    <button type="submit" class="recurring-pause-button">
+                        Pause
+                    </button>
+                </form>
+
+                {% else %}
+
+                <form
+                    action="{{ url_for(
+                        'toggle_recurring_payment_page',
+                        payment_id=item['id']
+                    ) }}"
+                    method="POST"
+                >
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token() }}"
+                    >
+
+                    <input type="hidden" name="is_active" value="1">
+
+                    <button type="submit" class="recurring-paid-button">
+                        Resume
+                    </button>
+                </form>
+
+                {% endif %}
+
+                <form
+                    action="{{ url_for(
+                        'delete_recurring_payment_page',
+                        payment_id=item['id']
+                    ) }}"
+                    method="POST"
+                >
+                    <input
+                        type="hidden"
+                        name="csrf_token"
+                        value="{{ csrf_token() }}"
+                    >
+
+                    <button type="submit" class="recurring-delete-button">
+                        Delete
+                    </button>
+                </form>
+
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <h4>No recurring payments yet</h4>
+        <p>Add your first recurring payment to start tracking it.</p>
+    </div>
+
+    {% endif %}
+
+</section>
+
+<!-- PAYMENT HISTORY -->
+
+<section class="panel recurring-history-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Recent Payment History</h3>
+            <p>Payments recorded through your recurring schedules.</p>
+        </div>
+    </div>
+
+    {% if overview.history %}
+
+    <div class="table-wrapper">
+        <table class="data-table recurring-history-table">
+            <thead>
+                <tr>
+                    <th>Payment</th>
+                    <th>Category</th>
+                    <th>Paid Date</th>
+                    <th>Amount</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in overview.history %}
+                <tr>
+                    <td><strong>{{ item["payment_name"] }}</strong></td>
+                    <td>{{ item["category"] }}</td>
+                    <td>{{ item["paid_date"] }}</td>
+                    <td>₹{{ "%.2f"|format(item["amount"]) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <h4>No payments recorded yet</h4>
+        <p>Your completed recurring payments will appear here.</p>
+    </div>
+
+    {% endif %}
+
+</section>
+
+<section class="recurring-info-panel">
+    <h3>How recurring payments work</h3>
+
+    <p>
+        <strong>Mark Paid:</strong> Records one expense transaction,
+        adds an entry to payment history, and advances the next due date.
+    </p>
+
+    <p>
+        <strong>Pause:</strong> Temporarily stops reminders without
+        deleting your payment plan or its history.
+    </p>
+
+    <p>
+        <strong>Delete:</strong> Removes the recurring schedule.
+        Previously recorded expense transactions and payment history remain.
+    </p>
+
+    <p>
+        <strong>Reminders:</strong> These are in-app reminders shown when
+        you open SpendWise. They are not email, SMS or push notifications.
+    </p>
+</section>
+
+{% endblock %}

@@ -250,6 +250,168 @@
 
 </section>
 
+<!-- MONTH-TO-MONTH COMPARISON PREVIEW -->
+
+<section class="panel comparison-dashboard-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Month-to-Month Comparison</h3>
+            <p>
+                See how your finances are changing compared with
+                {{ monthly_comparison.previous.label }}.
+            </p>
+        </div>
+
+        <a href="{{ url_for('monthly_comparison_page') }}"
+           class="text-link">
+            View comparison →
+        </a>
+    </div>
+
+    <div class="comparison-summary-grid">
+
+        <article class="comparison-summary-card">
+            <span class="comparison-label">Monthly Income</span>
+            <h2>
+                ₹{{ "%.2f"|format(monthly_comparison.current.income) }}
+            </h2>
+            <p class="comparison-change comparison-{{ monthly_comparison.changes.income.direction }}">
+                {% if monthly_comparison.changes.income.difference > 0 %}+{% endif %}
+                ₹{{ "%.2f"|format(monthly_comparison.changes.income.difference) }}
+                vs previous month
+            </p>
+        </article>
+
+        <article class="comparison-summary-card">
+            <span class="comparison-label">Monthly Expenses</span>
+            <h2>
+                ₹{{ "%.2f"|format(monthly_comparison.current.expenses) }}
+            </h2>
+            <p class="comparison-change comparison-{{ monthly_comparison.changes.expenses.direction }}">
+                {% if monthly_comparison.changes.expenses.difference > 0 %}+{% endif %}
+                ₹{{ "%.2f"|format(monthly_comparison.changes.expenses.difference) }}
+                vs previous month
+            </p>
+        </article>
+
+        <article class="comparison-summary-card">
+            <span class="comparison-label">Net Savings</span>
+            <h2>
+                ₹{{ "%.2f"|format(monthly_comparison.current.net) }}
+            </h2>
+            <p class="comparison-change comparison-{{ monthly_comparison.changes.net.direction }}">
+                {% if monthly_comparison.changes.net.difference > 0 %}+{% endif %}
+                ₹{{ "%.2f"|format(monthly_comparison.changes.net.difference) }}
+                vs previous month
+            </p>
+        </article>
+
+    </div>
+
+</section>
+
+<!-- RECURRING PAYMENTS DASHBOARD PREVIEW -->
+
+<section class="panel recurring-dashboard-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Recurring Payments & Reminders</h3>
+            <p>Stay on top of your upcoming bills and payments.</p>
+        </div>
+
+        <a href="{{ url_for('recurring_payments_page') }}"
+           class="text-link">
+            Manage payments →
+        </a>
+    </div>
+
+    <div class="recurring-dashboard-grid">
+
+        <div class="recurring-dashboard-item">
+            <span>Active Payments</span>
+            <strong>{{ recurring_overview.active_count }}</strong>
+        </div>
+
+        <div class="recurring-dashboard-item">
+            <span>Overdue</span>
+            <strong>{{ recurring_overview.overdue_count }}</strong>
+        </div>
+
+        <div class="recurring-dashboard-item">
+            <span>Due Today</span>
+            <strong>{{ recurring_overview.due_today_count }}</strong>
+        </div>
+
+        <div class="recurring-dashboard-item">
+            <span>Coming Up</span>
+            <strong>{{ recurring_overview.upcoming_count }}</strong>
+        </div>
+
+    </div>
+
+    {% if recurring_overview.attention_payments %}
+
+    <div class="recurring-dashboard-list">
+
+        {% for item in recurring_overview.attention_payments %}
+
+        <div class="recurring-dashboard-row">
+
+            <div>
+                <strong>{{ item["name"] }}</strong>
+                <span>
+                    {{ item["due_date_object"].strftime("%d %b %Y") }}
+                </span>
+            </div>
+
+            <div class="recurring-dashboard-right">
+                <strong>
+                    ₹{{ "%.2f"|format(item["amount"]) }}
+                </strong>
+
+                {% if item["status"] == "overdue" %}
+                    <span class="recurring-status recurring-overdue">
+                        Overdue
+                    </span>
+                {% elif item["status"] == "due_today" %}
+                    <span class="recurring-status recurring-due">
+                        Due Today
+                    </span>
+                {% else %}
+                    <span class="recurring-status recurring-upcoming">
+                        Upcoming
+                    </span>
+                {% endif %}
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    {% elif recurring_overview.active_count == 0 %}
+
+    <div class="budget-empty-preview">
+        <p>You haven't added any recurring payment schedules yet.</p>
+        <a href="{{ url_for('recurring_payments_page') }}"
+           class="primary-button">
+            Add Your First Payment
+        </a>
+    </div>
+
+    {% else %}
+
+    <div class="budget-empty-preview">
+        <p>No payments need attention right now. You're all caught up!</p>
+    </div>
+
+    {% endif %}
+
+</section>
+
 <section class="dashboard-grid">
 
 <section class="dashboard-grid">

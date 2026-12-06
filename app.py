@@ -45,7 +45,13 @@ from database import (
     delete_savings_goal,
     create_loan_plan,
     get_user_loan_plans,
-    delete_loan_plan
+    delete_loan_plan,
+    create_recurring_payment,
+    get_user_recurring_payments,
+    get_user_recurring_payment_history,
+    record_recurring_payment,
+    set_recurring_payment_active,
+    delete_recurring_payment
 )
 
 
@@ -206,6 +212,127 @@ def build_safe_to_spend_overview(user_id):
         "days_remaining": days_remaining,
         "due_obligations": due_obligations,
         "all_obligations": all_obligations
+    }
+
+
+def calculate_next_recurring_due_date(current_due_date, frequency):
+    """Calculate the next scheduled date without losing month-end dates."""
+
+    if frequency == "weekly":
+        return current_due_date + timedelta(days=7)
+
+    months_to_add = {
+        "monthly": 1,
+        "quarterly": 3,
+        "yearly": 12
+    }.get(frequency)
+
+    if months_to_add is None:
+        raise ValueError("Invalid recurring payment frequency.")
+
+    was_month_end = (
+        current_due_date.day
+        == monthrange(
+            current_due_date.year,
+            current_due_date.month
+        )[1]
+    )
+
+    next_date = add_months_to_date(
+        current_due_date,
+        months_to_add
+    )
+
+    # Preserve end-of-month schedules, e.g. Jan 31 -> Feb 28 -> Mar 31.
+    if was_month_end:
+        next_date = date(
+            next_date.year,
+            next_date.month,
+            monthrange(next_date.year, next_date.month)[1]
+        )
+
+    return next_date
+
+
+def build_recurring_payment_overview(user_id):
+    today = date.today()
+
+    payments = get_user_recurring_payments(user_id)
+    history = get_user_recurring_payment_history(user_id)
+
+    overview = []
+
+    for payment in payments:
+        item = dict(payment)
+
+        due_date = date.fromisoformat(
+            payment["next_due_date"]
+        )
+
+        days_until_due = (due_date - today).days
+
+        if not payment["is_active"]:
+            status = "paused"
+        elif days_until_due < 0:
+            status = "overdue"
+        elif days_until_due == 0:
+            status = "due_today"
+        elif days_until_due <= payment["reminder_days"]:
+            status = "upcoming"
+        else:
+            status = "scheduled"
+
+        item["due_date_object"] = due_date
+        item["days_until_due"] = days_until_due
+        item["status"] = status
+
+        overview.append(item)
+
+    active_payments = [
+        item for item in overview
+        if item["is_active"]
+    ]
+
+    attention_payments = [
+        item for item in active_payments
+        if item["status"] in (
+            "overdue",
+            "due_today",
+            "upcoming"
+        )
+    ]
+
+    overdue_count = sum(
+        1 for item in active_payments
+        if item["status"] == "overdue"
+    )
+
+    due_today_count = sum(
+        1 for item in active_payments
+        if item["status"] == "due_today"
+    )
+
+    upcoming_count = sum(
+        1 for item in active_payments
+        if item["status"] == "upcoming"
+    )
+
+    attention_total = sum(
+        float(item["amount"])
+        for item in attention_payments
+    )
+
+    return {
+        "payments": overview,
+        "history": history,
+        "active_count": len(active_payments),
+        "paused_count": len(overview) - len(active_payments),
+        "overdue_count": overdue_count,
+        "due_today_count": due_today_count,
+        "upcoming_count": upcoming_count,
+        "attention_count": len(attention_payments),
+        "attention_total": attention_total,
+        "attention_payments": attention_payments[:5]
     }
 
 def build_savings_goal_overview(user_id):
@@ -430,6 +557,197 @@ def build_loan_freedom_overview(user_id):
         })
 
     return overview
+
+def build_monthly_comparison(user_id, month_count=6):
+    """Build a six-month income, expense, savings and category comparison."""
+
+    today = date.today()
+    current_month_start = date(today.year, today.month, 1)
+
+    transactions = get_user_transactions(user_id)
+
+    months = []
+
+    # Create the requested sequence of calendar months.
+    for offset in range(month_count - 1, -1, -1):
+        month_date = add_months_to_date(
+            current_month_start,
+            -offset
+        )
+
+        month_key = month_date.strftime("%Y-%m")
+
+        months.append({
+            "key": month_key,
+            "label": month_date.strftime("%b %Y"),
+            "income": 0.0,
+            "expenses": 0.0,
+            "net": 0.0,
+            "categories": {}
+        })
+
+    month_lookup = {
+        item["key"]: item
+        for item in months
+    }
+
+    # Add each transaction to its calendar month.
+    for transaction in transactions:
+        transaction_date = date.fromisoformat(
+            transaction["transaction_date"]
+        )
+
+        month_key = transaction_date.strftime("%Y-%m")
+
+        # Ignore transactions outside the comparison period.
+        if month_key not in month_lookup:
+            continue
+
+        month = month_lookup[month_key]
+        amount = float(transaction["amount"])
+
+        if transaction["transaction_type"] == "income":
+            month["income"] += amount
+
+        elif transaction["transaction_type"] == "expense":
+            month["expenses"] += amount
+
+            category = transaction["category"]
+
+            month["categories"][category] = (
+                month["categories"].get(category, 0) + amount
+            )
+
+    # Calculate net savings for every month.
+    for month in months:
+        month["net"] = month["income"] - month["expenses"]
+
+    current_month = months[-1]
+
+    previous_month_date = add_months_to_date(
+        current_month_start,
+        -1
+    )
+
+    previous_month_key = previous_month_date.strftime("%Y-%m")
+
+    previous_month = month_lookup.get(previous_month_key)
+
+    if previous_month is None:
+        previous_month = {
+            "key": previous_month_key,
+            "label": previous_month_date.strftime("%b %Y"),
+            "income": 0.0,
+            "expenses": 0.0,
+            "net": 0.0,
+            "categories": {}
+        }
+
+    def calculate_change(current_value, previous_value):
+        difference = current_value - previous_value
+
+        if previous_value == 0:
+            percentage = None
+            direction = "new" if current_value > 0 else "same"
+        else:
+            percentage = (
+                difference / previous_value
+            ) * 100
+
+            if difference > 0:
+                direction = "up"
+            elif difference < 0:
+                direction = "down"
+            else:
+                direction = "same"
+
+        return {
+            "difference": difference,
+            "percentage": percentage,
+            "direction": direction
+        }
+
+    changes = {
+        "income": calculate_change(
+            current_month["income"],
+            previous_month["income"]
+        ),
+        "expenses": calculate_change(
+            current_month["expenses"],
+            previous_month["expenses"]
+        ),
+        "net": calculate_change(
+            current_month["net"],
+            previous_month["net"]
+        )
+    }
+
+    # Compare spending by category for the two months.
+    all_categories = set(
+        current_month["categories"]
+    ) | set(
+        previous_month["categories"]
+    )
+
+    category_comparison = []
+
+    for category in all_categories:
+        current_amount = current_month["categories"].get(
+            category, 0.0
+        )
+
+        previous_amount = previous_month["categories"].get(
+            category, 0.0
+        )
+
+        category_comparison.append({
+            "category": category,
+            "current": current_amount,
+            "previous": previous_amount,
+            "change": calculate_change(
+                current_amount,
+                previous_amount
+            )
+        })
+
+    category_comparison.sort(
+        key=lambda item: item["current"],
+        reverse=True
+    )
+
+    # Prepare relative bar widths for the six-month chart.
+    max_monthly_value = max(
+        [
+            max(month["income"], month["expenses"])
+            for month in months
+        ] or [0]
+    )
+
+    for month in months:
+        if max_monthly_value > 0:
+            month["income_width"] = (
+                month["income"] / max_monthly_value
+            ) * 100
+
+            month["expense_width"] = (
+                month["expenses"] / max_monthly_value
+            ) * 100
+        else:
+            month["income_width"] = 0
+
+            month["expense_width"] = 0
+
+    return {
+        "months": months,
+        "current": current_month,
+        "previous": previous_month,
+        "changes": changes,
+        "categories": category_comparison,
+        "previous_has_data": (
+            previous_month["income"] > 0
+            or previous_month["expenses"] > 0
+        )
+    }
 
 
 def validate_password(password):
@@ -678,6 +996,8 @@ def dashboard():
     savings_goals = build_savings_goal_overview(user_id)
 
     loan_overview = build_loan_freedom_overview(user_id)
+    monthly_comparison = build_monthly_comparison(user_id)
+    recurring_overview = build_recurring_payment_overview(user_id)
 
     chart_labels = [item["category"] for item in breakdown]
     chart_values = [item["total"] for item in breakdown]
@@ -693,6 +1013,8 @@ def dashboard():
         safe_to_spend=safe_to_spend,
         savings_goals=savings_goals,
         loan_overview=loan_overview,
+        monthly_comparison=monthly_comparison,
+        recurring_overview=recurring_overview
     )
 
 
@@ -996,6 +1318,278 @@ def delete_obligation_page(obligation_id):
 
     return redirect(url_for("safe_to_spend_page"))
 
+
+# ==========================================
+# RECURRING PAYMENTS & SMART REMINDERS
+# ==========================================
+
+@app.route("/recurring-payments")
+def recurring_payments_page():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    overview = build_recurring_payment_overview(
+        session["user_id"]
+    )
+
+    return render_template(
+        "recurring_payments.html",
+        overview=overview,
+        today=date.today().isoformat()
+    )
+
+
+@app.route("/recurring-payments/add", methods=["POST"])
+def add_recurring_payment_page():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    name = request.form.get("name", "").strip()
+
+    payment_type = request.form.get(
+        "payment_type", ""
+    ).strip()
+
+    category = request.form.get(
+        "category", ""
+    ).strip()
+
+    amount_text = request.form.get(
+        "amount", ""
+    ).strip()
+
+    frequency = request.form.get(
+        "frequency", ""
+    ).strip()
+
+    due_date_text = request.form.get(
+        "next_due_date", ""
+    ).strip()
+
+    reminder_text = request.form.get(
+        "reminder_days", "3"
+    ).strip()
+
+    if not name or len(name) > 100:
+        flash("Enter a payment name of up to 100 characters.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    valid_payment_types = (
+        "Rent",
+        "EMI",
+        "Utility",
+        "Subscription",
+        "Insurance",
+        "Other"
+    )
+
+    if payment_type not in valid_payment_types:
+        flash("Choose a valid payment type.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    if category not in BUDGET_CATEGORIES:
+        flash("Choose a valid expense category.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    try:
+        amount = float(amount_text)
+    except (ValueError, TypeError):
+        amount = 0
+
+    if (
+        not math.isfinite(amount)
+        or not 0 < amount <= 1_000_000_000
+    ):
+        flash("Enter a valid recurring payment amount.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    valid_frequencies = (
+        "weekly",
+        "monthly",
+        "quarterly",
+        "yearly"
+    )
+
+    if frequency not in valid_frequencies:
+        flash("Choose a valid payment frequency.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    try:
+        next_due_date = date.fromisoformat(due_date_text)
+    except (ValueError, TypeError):
+        flash("Enter a valid next due date.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    if next_due_date < date(1900, 1, 1):
+        flash("Enter a valid next due date.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    try:
+        reminder_days = int(reminder_text)
+    except (ValueError, TypeError):
+        reminder_days = -1
+
+    if not 0 <= reminder_days <= 30:
+        flash("Reminder days must be between 0 and 30.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    create_recurring_payment(
+        user_id,
+        name,
+        payment_type,
+        category,
+        amount,
+        frequency,
+        next_due_date.isoformat(),
+        reminder_days
+    )
+
+    flash("Recurring payment added successfully!", "success")
+
+    return redirect(url_for("recurring_payments_page"))
+
+
+@app.route(
+    "/recurring-payments/<int:payment_id>/paid",
+    methods=["POST"]
+)
+def mark_recurring_payment_paid_page(payment_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    expected_due_date_text = request.form.get(
+        "expected_due_date", ""
+    ).strip()
+
+    try:
+        expected_due_date = date.fromisoformat(
+            expected_due_date_text
+        )
+    except (ValueError, TypeError):
+        flash("Invalid recurring payment date.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    payments = get_user_recurring_payments(user_id)
+
+    payment = next(
+        (
+            item for item in payments
+            if item["id"] == payment_id
+        ),
+        None
+    )
+
+    if (
+        payment is None
+        or not payment["is_active"]
+        or payment["next_due_date"] != expected_due_date.isoformat()
+    ):
+        flash(
+            "Payment not found or its schedule has already changed.",
+            "error"
+        )
+        return redirect(url_for("recurring_payments_page"))
+
+    next_due_date = calculate_next_recurring_due_date(
+        expected_due_date,
+        payment["frequency"]
+    )
+
+    paid = record_recurring_payment(
+        payment_id,
+        user_id,
+        expected_due_date.isoformat(),
+        date.today().isoformat(),
+        next_due_date.isoformat()
+    )
+
+    if paid:
+        flash(
+            "Payment recorded as an expense. "
+            "Your next due date has been updated.",
+            "success"
+        )
+    else:
+        flash(
+            "This payment was already recorded or is no longer active.",
+            "error"
+        )
+
+    return redirect(url_for("recurring_payments_page"))
+
+
+@app.route(
+    "/recurring-payments/<int:payment_id>/toggle",
+    methods=["POST"]
+)
+def toggle_recurring_payment_page(payment_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    active_text = request.form.get(
+        "is_active", ""
+    ).strip()
+
+    if active_text not in ("0", "1"):
+        flash("Invalid recurring payment status.", "error")
+        return redirect(url_for("recurring_payments_page"))
+
+    updated = set_recurring_payment_active(
+        payment_id,
+        session["user_id"],
+        active_text == "1"
+    )
+
+    if updated:
+        flash(
+            "Recurring payment status updated.",
+            "success"
+        )
+    else:
+        flash("Recurring payment not found.", "error")
+
+    return redirect(url_for("recurring_payments_page"))
+
+
+@app.route(
+    "/recurring-payments/<int:payment_id>/delete",
+    methods=["POST"]
+)
+def delete_recurring_payment_page(payment_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    deleted = delete_recurring_payment(
+        payment_id,
+        session["user_id"]
+    )
+
+    if deleted:
+        flash(
+            "Recurring payment plan deleted. "
+            "Previously recorded expense transactions remain.",
+            "success"
+        )
+    else:
+        flash("Recurring payment not found.", "error")
+
+    return redirect(url_for("recurring_payments_page"))
+
+
 # ==========================================
 # SAVINGS GOALS
 # ==========================================
@@ -1296,6 +1890,25 @@ def delete_loan_plan_page(loan_id):
         flash("Loan plan not found.", "error")
 
     return redirect(url_for("savings_goals_page"))
+
+
+# MONTH-TO-MONTH FINANCIAL COMPARISON
+
+@app.route("/monthly-comparison")
+def monthly_comparison_page():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    comparison = build_monthly_comparison(
+        session["user_id"]
+    )
+
+    return render_template(
+        "monthly_comparison.html",
+        comparison=comparison
+    )
 
 
 # ALL TRANSACTIONS

@@ -200,6 +200,71 @@ def initialize_database():
             CREATE INDEX IF NOT EXISTS idx_loan_plans_user
             ON loan_plans(user_id)
         """)
+
+
+        # Recurring payment plans
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recurring_payments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                payment_type TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'Other',
+                amount REAL NOT NULL CHECK(amount > 0),
+                frequency TEXT NOT NULL
+                    CHECK(frequency IN (
+                        'weekly',
+                        'monthly',
+                        'quarterly',
+                        'yearly'
+                    )),
+                next_due_date TEXT NOT NULL,
+                reminder_days INTEGER NOT NULL DEFAULT 3
+                    CHECK(reminder_days BETWEEN 0 AND 30),
+                is_active INTEGER NOT NULL DEFAULT 1
+                    CHECK(is_active IN (0, 1)),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_recurring_payments_user_due
+            ON recurring_payments(user_id, is_active, next_due_date)
+        """)
+
+        # History of completed recurring payments
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recurring_payment_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recurring_payment_id INTEGER,
+                user_id INTEGER NOT NULL,
+                payment_name TEXT NOT NULL,
+                amount REAL NOT NULL CHECK(amount > 0),
+                category TEXT NOT NULL,
+                paid_date TEXT NOT NULL,
+                transaction_id INTEGER,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (recurring_payment_id)
+                    REFERENCES recurring_payments(id)
+                    ON DELETE SET NULL,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE,
+                FOREIGN KEY (transaction_id)
+                    REFERENCES transactions(id)
+                    ON DELETE SET NULL
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_recurring_history_user_date
+            ON recurring_payment_history(user_id, paid_date)
+        """)
+
         
 
         # Improve user-specific transaction queries.
@@ -989,6 +1054,233 @@ def delete_loan_plan(loan_id, user_id):
             WHERE id = ? AND user_id = ?
         """, (
             loan_id,
+            user_id
+        ))
+
+        return cursor.rowcount > 0
+
+    
+# ==========================================
+# RECURRING PAYMENTS
+# ==========================================
+
+def create_recurring_payment(
+    user_id,
+    name,
+    payment_type,
+    category,
+    amount,
+    frequency,
+    next_due_date,
+    reminder_days
+):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            INSERT INTO recurring_payments (
+                user_id,
+                name,
+                payment_type,
+                category,
+                amount,
+                frequency,
+                next_due_date,
+                reminder_days
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            user_id,
+            name,
+            payment_type,
+            category,
+            amount,
+            frequency,
+            next_due_date,
+            reminder_days
+        ))
+
+        return cursor.lastrowid
+
+
+def get_user_recurring_payments(user_id):
+    with get_db_connection() as conn:
+        payments = conn.execute("""
+            SELECT
+                rp.*,
+                (
+                    SELECT COUNT(*)
+                    FROM recurring_payment_history h
+                    WHERE h.recurring_payment_id = rp.id
+                ) AS payment_count,
+                (
+                    SELECT MAX(h.paid_date)
+                    FROM recurring_payment_history h
+                    WHERE h.recurring_payment_id = rp.id
+                ) AS last_paid_date
+            FROM recurring_payments rp
+            WHERE rp.user_id = ?
+            ORDER BY
+                rp.is_active DESC,
+                rp.next_due_date ASC,
+                rp.id DESC
+        """, (user_id,)).fetchall()
+
+    return payments
+
+
+def get_user_recurring_payment_history(user_id, limit=20):
+    with get_db_connection() as conn:
+        history = conn.execute("""
+            SELECT
+                id,
+                recurring_payment_id,
+                payment_name,
+                amount,
+                category,
+                paid_date,
+                transaction_id
+            FROM recurring_payment_history
+            WHERE user_id = ?
+            ORDER BY paid_date DESC, id DESC
+            LIMIT ?
+        """, (
+            user_id,
+            limit
+        )).fetchall()
+
+    return history
+
+
+def record_recurring_payment(
+    payment_id,
+    user_id,
+    expected_due_date,
+    paid_date,
+    next_due_date
+):
+    with get_db_connection() as conn:
+
+        # Lock the write transaction so duplicate submissions
+        # cannot record the same scheduled payment twice.
+        conn.execute("BEGIN IMMEDIATE")
+
+        payment = conn.execute("""
+            SELECT
+                id,
+                name,
+                amount,
+                category,
+                next_due_date,
+                is_active
+            FROM recurring_payments
+            WHERE id = ? AND user_id = ?
+        """, (
+            payment_id,
+            user_id
+        )).fetchone()
+
+        if (
+            payment is None
+            or not payment["is_active"]
+            or payment["next_due_date"] != expected_due_date
+        ):
+            return False
+
+        # Record the actual expense.
+        transaction_cursor = conn.execute("""
+            INSERT INTO transactions (
+                user_id,
+                amount,
+                transaction_type,
+                category,
+                description,
+                transaction_date
+            )
+            VALUES (?, ?, 'expense', ?, ?, ?)
+        """, (
+            user_id,
+            payment["amount"],
+            payment["category"],
+            f"Recurring payment: {payment['name']}",
+            paid_date
+        ))
+
+        transaction_id = transaction_cursor.lastrowid
+
+        # Preserve a separate payment history record.
+        conn.execute("""
+            INSERT INTO recurring_payment_history (
+                recurring_payment_id,
+                user_id,
+                payment_name,
+                amount,
+                category,
+                paid_date,
+                transaction_id
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            payment_id,
+            user_id,
+            payment["name"],
+            payment["amount"],
+            payment["category"],
+            paid_date,
+            transaction_id
+        ))
+
+        # Advance the next scheduled payment.
+        cursor = conn.execute("""
+            UPDATE recurring_payments
+            SET
+                next_due_date = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND user_id = ?
+              AND next_due_date = ?
+              AND is_active = 1
+        """, (
+            next_due_date,
+            payment_id,
+            user_id,
+            expected_due_date
+        ))
+
+        if cursor.rowcount != 1:
+            raise RuntimeError(
+                "Recurring payment schedule could not be updated."
+            )
+
+        return True
+
+
+def set_recurring_payment_active(
+    payment_id,
+    user_id,
+    is_active
+):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            UPDATE recurring_payments
+            SET
+                is_active = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ?
+        """, (
+            1 if is_active else 0,
+            payment_id,
+            user_id
+        ))
+
+        return cursor.rowcount > 0
+
+
+def delete_recurring_payment(payment_id, user_id):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            DELETE FROM recurring_payments
+            WHERE id = ? AND user_id = ?
+        """, (
+            payment_id,
             user_id
         ))
 

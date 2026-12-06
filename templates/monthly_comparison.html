@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}Month Compare | SpendWise{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">UNDERSTAND YOUR FINANCIAL TRENDS</p>
+        <h1>Month-to-Month Comparison</h1>
+        <p class="page-subtitle">
+            Compare your income, spending and net savings across six months.
+        </p>
+    </div>
+</section>
+
+<!-- CURRENT MONTH SUMMARY -->
+
+<section class="comparison-summary-grid">
+
+    <article class="comparison-summary-card">
+        <span class="comparison-label">This Month's Income</span>
+        <h2>
+            ₹{{ "%.2f"|format(comparison.current.income) }}
+        </h2>
+
+        <p class="comparison-change comparison-{{ comparison.changes.income.direction }}">
+            {% if comparison.changes.income.difference > 0 %}+{% endif %}
+            ₹{{ "%.2f"|format(comparison.changes.income.difference) }}
+            {% if comparison.changes.income.percentage is not none %}
+                ({{ "%.1f"|format(comparison.changes.income.percentage) }}%)
+            {% else %}
+                (No previous-month baseline)
+            {% endif %}
+            vs {{ comparison.previous.label }}
+        </p>
+    </article>
+
+    <article class="comparison-summary-card">
+        <span class="comparison-label">This Month's Expenses</span>
+        <h2>
+            ₹{{ "%.2f"|format(comparison.current.expenses) }}
+        </h2>
+
+        <p class="comparison-change comparison-{{ comparison.changes.expenses.direction }}">
+            {% if comparison.changes.expenses.difference > 0 %}+{% endif %}
+            ₹{{ "%.2f"|format(comparison.changes.expenses.difference) }}
+            {% if comparison.changes.expenses.percentage is not none %}
+                ({{ "%.1f"|format(comparison.changes.expenses.percentage) }}%)
+            {% else %}
+                (No previous-month baseline)
+            {% endif %}
+            vs {{ comparison.previous.label }}
+        </p>
+    </article>
+
+    <article class="comparison-summary-card">
+        <span class="comparison-label">Net Savings This Month</span>
+        <h2>
+            ₹{{ "%.2f"|format(comparison.current.net) }}
+        </h2>
+
+        <p class="comparison-change comparison-{{ comparison.changes.net.direction }}">
+            {% if comparison.changes.net.difference > 0 %}+{% endif %}
+            ₹{{ "%.2f"|format(comparison.changes.net.difference) }}
+            {% if comparison.changes.net.percentage is not none %}
+                ({{ "%.1f"|format(comparison.changes.net.percentage) }}%)
+            {% else %}
+                (No previous-month baseline)
+            {% endif %}
+            vs {{ comparison.previous.label }}
+        </p>
+    </article>
+
+</section>
+
+<!-- SIX-MONTH CHART -->
+
+<section class="panel comparison-chart-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Six-Month Financial Trend</h3>
+            <p>Monthly income and expenses</p>
+        </div>
+        <span class="panel-tag">Last 6 months</span>
+    </div>
+
+    <div class="comparison-chart-legend">
+        <span><i class="legend-income"></i> Income</span>
+        <span><i class="legend-expense"></i> Expenses</span>
+    </div>
+
+    <div class="comparison-month-list">
+
+        {% for month in comparison.months %}
+
+        <article class="comparison-month-row">
+
+            <div class="comparison-month-label">
+                <strong>{{ month.label }}</strong>
+                <span>
+                    Net:
+                    ₹{{ "%.2f"|format(month.net) }}
+                </span>
+            </div>
+
+            <div class="comparison-bars">
+
+                <div class="comparison-bar-line">
+                    <span>Income</span>
+                    <div class="comparison-bar-track">
+                        <div class="comparison-bar-fill bar-income"
+                             style="width: {{ month.income_width }}%;">
+                        </div>
+                    </div>
+                    <strong>₹{{ "%.2f"|format(month.income) }}</strong>
+                </div>
+
+                <div class="comparison-bar-line">
+                    <span>Expenses</span>
+                    <div class="comparison-bar-track">
+                        <div class="comparison-bar-fill bar-expense"
+                             style="width: {{ month.expense_width }}%;">
+                        </div>
+                    </div>
+                    <strong>₹{{ "%.2f"|format(month.expenses) }}</strong>
+                </div>
+
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    <p class="comparison-note">
+        The current month may be incomplete because it includes transactions
+        recorded only up to today.
+    </p>
+
+</section>
+
+<!-- CATEGORY COMPARISON -->
+
+<section class="panel comparison-category-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Expense Category Comparison</h3>
+            <p>
+                Compare spending in {{ comparison.current.label }}
+                with {{ comparison.previous.label }}.
+            </p>
+        </div>
+    </div>
+
+    {% if comparison.categories %}
+
+    <div class="comparison-table-wrap">
+        <table class="comparison-table">
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>{{ comparison.previous.label }}</th>
+                    <th>{{ comparison.current.label }}</th>
+                    <th>Change</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in comparison.categories %}
+                <tr>
+                    <td><strong>{{ item.category }}</strong></td>
+
+                    <td>
+                        ₹{{ "%.2f"|format(item.previous) }}
+                    </td>
+
+                    <td>
+                        ₹{{ "%.2f"|format(item.current) }}
+                    </td>
+
+                    <td>
+                        <span class="comparison-change comparison-{{ item.change.direction }}">
+                            {% if item.change.difference > 0 %}+{% endif %}
+                            ₹{{ "%.2f"|format(item.change.difference) }}
+
+                            {% if item.change.percentage is not none %}
+                                ({{ "%.1f"|format(item.change.percentage) }}%)
+                            {% elif item.current > 0 %}
+                                (New)
+                            {% else %}
+                                (—)
+                            {% endif %}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <span class="empty-icon">◌</span>
+        <h4>No expense data yet</h4>
+        <p>Add expense transactions to compare your categories.</p>
+    </div>
+
+    {% endif %}
+
+</section>
+
+<section class="comparison-info-panel">
+    <h3>How to read this comparison</h3>
+    <p>
+        <strong>Income:</strong> A positive change means more income was
+        recorded than in the previous month.
+    </p>
+    <p>
+        <strong>Expenses:</strong> A positive change means more money was
+        spent. A negative change means spending decreased.
+    </p>
+    <p>
+        <strong>Net savings:</strong> This is calculated as income minus
+        expenses. It is a transaction-based estimate, not a bank balance.
+    </p>
+    <p>
+        Only transactions belonging to your account are included.
+    </p>
+</section>
+
+{% endblock %}

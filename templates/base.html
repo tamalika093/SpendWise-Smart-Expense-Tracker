@@ -126,6 +126,22 @@
                     ] %}active{% endif %}">
                     Goals & Freedom
                 </a>
+                
+                <a href="{{ url_for('monthly_comparison_page') }}"
+                    class="{% if request.endpoint == 'monthly_comparison_page' %}active{% endif %}">
+                    Month Compare
+                </a>
+                
+                <a href="{{ url_for('recurring_payments_page') }}"
+                    class="{% if request.endpoint in [
+                    'recurring_payments_page',
+                    'add_recurring_payment_page',
+                    'mark_recurring_payment_paid_page',
+                    'toggle_recurring_payment_page',
+                    'delete_recurring_payment_page'
+                    ] %}active{% endif %}">
+                    Recurring Payments
+                </a>
 
             </nav>
 
