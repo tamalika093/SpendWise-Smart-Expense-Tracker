@@ -143,6 +143,11 @@
                     Recurring Payments
                 </a>
 
+                <a href="{{ url_for('unusual_spending_page') }}"
+                    class="{% if request.endpoint == 'unusual_spending_page' %}active{% endif %}">
+                    Spending Alerts
+                </a>
+
             </nav>
 
             <div class="nav-user">

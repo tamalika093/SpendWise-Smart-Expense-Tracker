@@ -3434,3 +3434,241 @@ textarea {
         padding: 18px;
     }
 }
+
+
+/* ==========================================
+   UNUSUAL SPENDING DETECTOR
+========================================== */
+
+.unusual-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 17px;
+    margin-bottom: 24px;
+}
+
+.unusual-summary-card {
+    min-width: 0;
+    padding: 21px;
+    border: 1px solid #e1e8f2;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 7px 22px rgba(30, 64, 120, .06);
+}
+
+.unusual-summary-card span {
+    display: block;
+    margin-bottom: 11px;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.unusual-summary-card h2 {
+    margin: 0 0 7px;
+    color: #172554;
+    font-size: 21px;
+    overflow-wrap: anywhere;
+}
+
+.unusual-summary-card p {
+    color: #7b849a;
+    font-size: 11px;
+}
+
+.unusual-alert-panel {
+    margin-bottom: 24px;
+}
+
+.unusual-alert-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 18px;
+}
+
+.unusual-alert-card {
+    min-width: 0;
+    padding: 19px;
+    border: 1px solid #e1e8f2;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.unusual-alert-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 17px;
+}
+
+.unusual-alert-heading > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px;
+}
+
+.unusual-alert-category {
+    color: #172554;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.unusual-status {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.unusual-new {
+    background: #fff1db;
+    color: #9a5800;
+}
+
+.unusual-increased {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.unusual-alert-amount {
+    color: #172554;
+    font-size: 17px;
+    white-space: nowrap;
+}
+
+.unusual-alert-facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 15px 0;
+    border-top: 1px solid #edf0f5;
+    border-bottom: 1px solid #edf0f5;
+}
+
+.unusual-alert-facts div {
+    min-width: 0;
+}
+
+.unusual-alert-facts span {
+    display: block;
+    margin-bottom: 7px;
+    color: #7b849a;
+    font-size: 10px;
+}
+
+.unusual-alert-facts strong {
+    color: #172554;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.unusual-explanation {
+    margin-top: 14px;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.unusual-info-panel {
+    margin-bottom: 30px;
+    padding: 21px 24px;
+    border: 1px solid #e1e8f2;
+    border-radius: 13px;
+    background: #ffffff;
+}
+
+.unusual-info-panel h3 {
+    margin-bottom: 13px;
+    color: #172554;
+    font-size: 16px;
+}
+
+.unusual-info-panel p {
+    margin: 8px 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.unusual-info-panel strong {
+    color: #334155;
+}
+
+.unusual-dashboard-panel {
+    margin-bottom: 24px;
+}
+
+.unusual-dashboard-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 17px;
+}
+
+.unusual-dashboard-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 14px;
+    border: 1px solid #e7eaf2;
+    border-radius: 9px;
+    background: #fbfcff;
+}
+
+.unusual-dashboard-row > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.unusual-dashboard-row strong {
+    color: #172554;
+    font-size: 12px;
+}
+
+.unusual-dashboard-row span {
+    color: #7b849a;
+    font-size: 10px;
+}
+
+@media (max-width: 850px) {
+    .unusual-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .unusual-alert-facts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .unusual-summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .unusual-summary-card {
+        padding: 18px;
+    }
+
+    .unusual-alert-card {
+        padding: 15px;
+    }
+
+    .unusual-alert-heading {
+        flex-direction: column;
+    }
+
+    .unusual-alert-facts {
+        gap: 15px;
+    }
+
+    .unusual-info-panel {
+        padding: 18px;
+    }
+}

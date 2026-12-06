@@ -750,6 +750,149 @@ def build_monthly_comparison(user_id, month_count=6):
     }
 
 
+def build_unusual_spending_overview(user_id):
+    """
+    Compare the most recently completed month with the average
+    spending in the three completed months before it.
+    """
+
+    today = date.today()
+    current_month_start = date(today.year, today.month, 1)
+
+    # Analyse the last completed month, not the incomplete current month.
+    analysed_month = add_months_to_date(
+        current_month_start,
+        -1
+    )
+
+    baseline_months = [
+        add_months_to_date(analysed_month, -offset)
+        for offset in (1, 2, 3)
+    ]
+
+    analysed_key = analysed_month.strftime("%Y-%m")
+
+    baseline_keys = {
+        month.strftime("%Y-%m")
+        for month in baseline_months
+    }
+
+    analysed_totals = {}
+    baseline_totals = {}
+    baseline_has_expenses = False
+
+    transactions = get_user_transactions(user_id)
+
+    for transaction in transactions:
+        if transaction["transaction_type"] != "expense":
+            continue
+
+        transaction_date = date.fromisoformat(
+            transaction["transaction_date"]
+        )
+
+        month_key = transaction_date.strftime("%Y-%m")
+        category = transaction["category"]
+        amount = float(transaction["amount"])
+
+        if month_key == analysed_key:
+            analysed_totals[category] = (
+                analysed_totals.get(category, 0.0) + amount
+            )
+
+        elif month_key in baseline_keys:
+            baseline_has_expenses = True
+
+            baseline_totals[category] = (
+                baseline_totals.get(category, 0.0) + amount
+            )
+
+    alerts = []
+
+    # Do not report new spending if there is no expense history
+    # in the baseline period to compare against.
+    if baseline_has_expenses:
+        all_categories = (
+            set(analysed_totals) | set(baseline_totals)
+        )
+
+        for category in all_categories:
+            current_amount = analysed_totals.get(
+                category,
+                0.0
+            )
+
+            baseline_average = (
+                baseline_totals.get(category, 0.0) / 3
+            )
+
+            difference = current_amount - baseline_average
+
+            if current_amount <= 0:
+                continue
+
+            if baseline_average == 0:
+                # A category with no spending in the baseline period.
+                if current_amount >= 500:
+                    alerts.append({
+                        "category": category,
+                        "current_amount": current_amount,
+                        "baseline_average": 0.0,
+                        "difference": current_amount,
+                        "percentage": None,
+                        "status": "new",
+                        "explanation": (
+                            f"You recorded ₹{current_amount:,.2f} "
+                            f"in {category} during {analysed_month.strftime('%B %Y')}, "
+                            "while there was no spending in this category "
+                            "during the three comparison months."
+                        )
+                    })
+
+                continue
+
+            percentage = (
+                difference / baseline_average
+            ) * 100
+
+            # Require both a meaningful rupee increase and percentage increase.
+            if difference >= 500 and percentage >= 30:
+                alerts.append({
+                    "category": category,
+                    "current_amount": current_amount,
+                    "baseline_average": baseline_average,
+                    "difference": difference,
+                    "percentage": percentage,
+                    "status": "increased",
+                    "explanation": (
+                        f"Your {category} spending increased by "
+                        f"₹{difference:,.2f} ({percentage:.1f}%) "
+                        f"compared with its average of "
+                        f"₹{baseline_average:,.2f} across the "
+                        "previous three months."
+                    )
+                })
+
+    alerts.sort(
+        key=lambda item: item["difference"],
+        reverse=True
+    )
+
+    baseline_start = min(baseline_months)
+    baseline_end = max(baseline_months)
+
+    return {
+        "analysed_month": analysed_month.strftime("%B %Y"),
+        "baseline_label": (
+            f"{baseline_start.strftime('%b %Y')} – "
+            f"{baseline_end.strftime('%b %Y')}"
+        ),
+        "baseline_has_expenses": baseline_has_expenses,
+        "alerts": alerts,
+        "alert_count": len(alerts)
+    }
+
+
 def validate_password(password):
     if not password:
         return "Password is required."
@@ -998,6 +1141,7 @@ def dashboard():
     loan_overview = build_loan_freedom_overview(user_id)
     monthly_comparison = build_monthly_comparison(user_id)
     recurring_overview = build_recurring_payment_overview(user_id)
+    unusual_spending = build_unusual_spending_overview(user_id)
 
     chart_labels = [item["category"] for item in breakdown]
     chart_values = [item["total"] for item in breakdown]
@@ -1014,7 +1158,8 @@ def dashboard():
         savings_goals=savings_goals,
         loan_overview=loan_overview,
         monthly_comparison=monthly_comparison,
-        recurring_overview=recurring_overview
+        recurring_overview=recurring_overview,
+        unusual_spending=unusual_spending
     )
 
 
@@ -1908,6 +2053,25 @@ def monthly_comparison_page():
     return render_template(
         "monthly_comparison.html",
         comparison=comparison
+    )
+
+
+# UNUSUAL SPENDING DETECTOR
+
+@app.route("/unusual-spending")
+def unusual_spending_page():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    overview = build_unusual_spending_overview(
+        session["user_id"]
+    )
+
+    return render_template(
+        "unusual_spending.html",
+        overview=overview
     )
 
 

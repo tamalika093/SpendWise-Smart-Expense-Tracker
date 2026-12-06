@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Spending Alerts | SpendWise{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">SPOT CHANGES IN YOUR SPENDING</p>
+        <h1>Unusual Spending Detector</h1>
+        <p class="page-subtitle">
+            Discover categories where your spending has increased
+            compared with your recent monthly history.
+        </p>
+    </div>
+</section>
+
+<section class="unusual-summary-grid">
+
+    <article class="unusual-summary-card">
+        <span>Categories Flagged</span>
+        <h2>{{ overview.alert_count }}</h2>
+        <p>Unusual spending alerts</p>
+    </article>
+
+    <article class="unusual-summary-card">
+        <span>Month Analysed</span>
+        <h2>{{ overview.analysed_month }}</h2>
+        <p>Most recently completed month</p>
+    </article>
+
+    <article class="unusual-summary-card">
+        <span>Comparison Period</span>
+        <h2>{{ overview.baseline_label }}</h2>
+        <p>Previous three completed months</p>
+    </article>
+
+</section>
+
+<section class="panel unusual-alert-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Spending Alerts</h3>
+            <p>
+                Categories with significant increases or new spending
+                in {{ overview.analysed_month }}.
+            </p>
+        </div>
+
+        <span class="panel-tag">
+            {{ overview.alert_count }} alert{% if overview.alert_count != 1 %}s{% endif %}
+        </span>
+    </div>
+
+    {% if not overview.baseline_has_expenses %}
+
+        <div class="empty-state">
+            <span class="empty-icon">◌</span>
+            <h4>Not enough comparison data</h4>
+            <p>
+                No expense transactions were found in
+                {{ overview.baseline_label }}.
+                Add expense records across your months to establish
+                a comparison baseline.
+            </p>
+        </div>
+
+    {% elif overview.alerts %}
+
+        <div class="unusual-alert-list">
+
+            {% for alert in overview.alerts %}
+
+            <article class="unusual-alert-card">
+
+                <div class="unusual-alert-heading">
+                    <div>
+                        <span class="unusual-alert-category">
+                            {{ alert.category }}
+                        </span>
+
+                        {% if alert.status == "new" %}
+                            <span class="unusual-status unusual-new">
+                                New spending
+                            </span>
+                        {% else %}
+                            <span class="unusual-status unusual-increased">
+                                Spending increased
+                            </span>
+                        {% endif %}
+                    </div>
+
+                    <strong class="unusual-alert-amount">
+                        ₹{{ "%.2f"|format(alert.current_amount) }}
+                    </strong>
+                </div>
+
+                <div class="unusual-alert-facts">
+
+                    <div>
+                        <span>Analysed month</span>
+                        <strong>
+                            ₹{{ "%.2f"|format(alert.current_amount) }}
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Previous monthly average</span>
+                        <strong>
+                            ₹{{ "%.2f"|format(alert.baseline_average) }}
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Increase</span>
+                        <strong>
+                            +₹{{ "%.2f"|format(alert.difference) }}
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Percentage change</span>
+                        <strong>
+                            {% if alert.percentage is not none %}
+                                +{{ "%.1f"|format(alert.percentage) }}%
+                            {% else %}
+                                New
+                            {% endif %}
+                        </strong>
+                    </div>
+
+                </div>
+
+                <p class="unusual-explanation">
+                    {{ alert.explanation }}
+                </p>
+
+            </article>
+
+            {% endfor %}
+
+        </div>
+
+    {% else %}
+
+        <div class="empty-state unusual-success-state">
+            <span class="empty-icon">✓</span>
+            <h4>No unusual spending detected</h4>
+            <p>
+                No category crossed the spending increase thresholds
+                for {{ overview.analysed_month }}.
+                Keep recording your transactions to monitor future changes.
+            </p>
+        </div>
+
+    {% endif %}
+
+</section>
+
+<section class="unusual-info-panel">
+    <h3>How the detector works</h3>
+
+    <p>
+        <strong>Comparison:</strong>
+        The detector compares the most recently completed month
+        with the average spending in the three completed months before it.
+    </p>
+
+    <p>
+        <strong>Increased spending:</strong>
+        A category is flagged when its spending rises by at least
+        30% and ₹500 above its previous three-month average.
+    </p>
+
+    <p>
+        <strong>New spending:</strong>
+        A category with no spending in the comparison period is
+        flagged when at least ₹500 is recorded in the analysed month.
+    </p>
+
+    <p>
+        <strong>Data:</strong>
+        Only expense transactions belonging to your account are analysed.
+        The detector identifies changes in recorded spending; it does
+        not determine why those changes happened.
+    </p>
+</section>
+
+{% endblock %}

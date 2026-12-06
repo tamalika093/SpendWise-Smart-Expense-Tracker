@@ -311,6 +311,81 @@
 
 </section>
 
+<!-- UNUSUAL SPENDING DETECTOR DASHBOARD PREVIEW -->
+
+<section class="panel unusual-dashboard-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Unusual Spending Detector</h3>
+            <p>
+                Spending analysis for {{ unusual_spending.analysed_month }}.
+            </p>
+        </div>
+
+        <a href="{{ url_for('unusual_spending_page') }}"
+           class="text-link">
+            View spending alerts →
+        </a>
+    </div>
+
+    {% if not unusual_spending.baseline_has_expenses %}
+
+        <div class="budget-empty-preview">
+            <p>
+                Record expenses in previous months to establish
+                a spending comparison baseline.
+            </p>
+        </div>
+
+    {% elif unusual_spending.alerts %}
+
+        <div class="unusual-dashboard-list">
+
+            {% for alert in unusual_spending.alerts[:3] %}
+
+            <div class="unusual-dashboard-row">
+                <div>
+                    <strong>{{ alert.category }}</strong>
+                    <span>
+                        {% if alert.status == "new" %}
+                            New category spending
+                        {% else %}
+                            +{{ "%.1f"|format(alert.percentage) }}%
+                            compared with the previous average
+                        {% endif %}
+                    </span>
+                </div>
+
+                <strong>
+                    ₹{{ "%.2f"|format(alert.current_amount) }}
+                </strong>
+            </div>
+
+            {% endfor %}
+
+        </div>
+
+        {% if unusual_spending.alert_count > 3 %}
+            <p class="comparison-note">
+                {{ unusual_spending.alert_count - 3 }}
+                more alert(s) on the spending alerts page.
+            </p>
+        {% endif %}
+
+    {% else %}
+
+        <div class="budget-empty-preview">
+            <p>
+                No unusual category spending was detected
+                for {{ unusual_spending.analysed_month }}.
+            </p>
+        </div>
+
+    {% endif %}
+
+</section>
+
 <!-- RECURRING PAYMENTS DASHBOARD PREVIEW -->
 
 <section class="panel recurring-dashboard-panel">
@@ -411,8 +486,6 @@
     {% endif %}
 
 </section>
-
-<section class="dashboard-grid">
 
 <section class="dashboard-grid">
 
