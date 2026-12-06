@@ -28,7 +28,10 @@ from database import (
     update_transaction,
     delete_transaction,
     get_transaction_summary,
-    get_expense_breakdown
+    get_expense_breakdown,
+    save_user_budget,
+    delete_user_budget,
+    get_user_budget_overview
 )
 
 
@@ -85,6 +88,31 @@ CATEGORIES = [
     "Salary",
     "Other"
 ]
+
+# Categories that can have monthly spending budgets.
+# Salary is excluded because it is an income category.
+BUDGET_CATEGORIES = [
+    category for category in CATEGORIES
+    if category != "Salary"
+]
+
+
+def get_current_month_range():
+    """Return the first day of this month and the first day of next month."""
+
+    today = date.today()
+
+    month_start = date(today.year, today.month, 1)
+
+    if today.month == 12:
+        next_month_start = date(today.year + 1, 1, 1)
+    else:
+        next_month_start = date(today.year, today.month + 1, 1)
+
+    return (
+        month_start.isoformat(),
+        next_month_start.isoformat()
+    )
 
 def validate_password(password):
     if not password:
@@ -319,6 +347,15 @@ def dashboard():
     transactions = get_user_transactions(user_id)
     breakdown = get_expense_breakdown(user_id)
 
+    # Get this month's budget information.
+    month_start, next_month_start = get_current_month_range()
+
+    budget_overview = get_user_budget_overview(
+        user_id,
+        month_start,
+        next_month_start
+    )
+
     chart_labels = [item["category"] for item in breakdown]
     chart_values = [item["total"] for item in breakdown]
 
@@ -328,8 +365,122 @@ def dashboard():
         summary=summary,
         transactions=transactions,
         chart_labels=chart_labels,
-        chart_values=chart_values
+        chart_values=chart_values,
+        budget_overview=budget_overview
     )
+
+
+# MONTHLY BUDGET GUARDIAN
+
+@app.route("/budgets", methods=["GET", "POST"])
+def budgets():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    # Save or update a monthly budget.
+    if request.method == "POST":
+
+        category = request.form.get(
+            "category", ""
+        ).strip()
+
+        amount_text = request.form.get(
+            "monthly_limit", ""
+        ).strip()
+
+        # Validate category.
+        if category not in BUDGET_CATEGORIES:
+            flash("Choose a valid expense category.", "error")
+            return redirect(url_for("budgets"))
+
+        # Validate monthly budget amount.
+        try:
+            monthly_limit = float(amount_text)
+        except (ValueError, TypeError):
+            monthly_limit = 0
+
+        if (
+            not math.isfinite(monthly_limit)
+            or not 0 < monthly_limit <= 1_000_000_000
+        ):
+            flash(
+                "Enter a valid monthly budget greater than ₹0 "
+                "and within the allowed limit.",
+                "error"
+            )
+            return redirect(url_for("budgets"))
+
+        # Save the budget.
+        # If the user already has a budget for this category,
+        # the database function updates its existing limit.
+        save_user_budget(
+            user_id,
+            category,
+            monthly_limit
+        )
+
+        flash(
+            f"{category} monthly budget saved successfully!",
+            "success"
+        )
+
+        return redirect(url_for("budgets"))
+
+    # Display current month's budget overview.
+    month_start, next_month_start = get_current_month_range()
+
+    overview = get_user_budget_overview(
+        user_id,
+        month_start,
+        next_month_start
+    )
+
+    return render_template(
+        "budgets.html",
+        budgets=overview,
+        categories=BUDGET_CATEGORIES,
+        current_month=date.today().strftime("%B %Y"),
+        total_budget=sum(
+            item["monthly_limit"] for item in overview
+        ),
+        total_spent=sum(
+            item["spent"] for item in overview
+        ),
+        total_remaining=sum(
+            item["remaining"] for item in overview
+        )
+    )
+
+
+# DELETE MONTHLY BUDGET
+
+@app.route(
+    "/budgets/<int:budget_id>/delete",
+    methods=["POST"]
+)
+def delete_budget_page(budget_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    # The database function checks both budget ID and user ID.
+    # This prevents one user from deleting another user's budget.
+    deleted = delete_user_budget(
+        budget_id,
+        session["user_id"]
+    )
+
+    if deleted:
+        flash("Monthly budget deleted successfully.", "success")
+    else:
+        flash("Budget not found.", "error")
+
+    return redirect(url_for("budgets"))
 
 
 # ALL TRANSACTIONS

@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+
+{% block title %}Monthly Budgets | SpendWise{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">MONTHLY MONEY MANAGEMENT</p>
+        <h1>Monthly Budget Guardian</h1>
+        <p class="page-subtitle">
+            Set spending limits and keep track of your expenses.
+        </p>
+    </div>
+
+    <a href="{{ url_for('dashboard') }}" class="secondary-button">
+        ← Back to Dashboard
+    </a>
+</section>
+
+<section class="budget-summary-grid">
+
+    <div class="budget-summary-card">
+        <span class="budget-summary-label">Total Monthly Budget</span>
+        <h2>₹{{ "%.2f"|format(total_budget) }}</h2>
+        <p>Combined category limits</p>
+    </div>
+
+    <div class="budget-summary-card">
+        <span class="budget-summary-label">Total Spent</span>
+        <h2>₹{{ "%.2f"|format(total_spent) }}</h2>
+        <p>Expenses in {{ current_month }}</p>
+    </div>
+
+    <div class="budget-summary-card">
+        <span class="budget-summary-label">Budget Remaining</span>
+        <h2>₹{{ "%.2f"|format(total_remaining) }}</h2>
+        <p>Remaining within category limits</p>
+    </div>
+
+</section>
+
+<section class="panel budget-form-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Set a Monthly Budget</h3>
+            <p>
+                Choose a category and enter its monthly spending limit.
+                Saving an existing category updates its current limit.
+            </p>
+        </div>
+    </div>
+
+    <form method="POST"
+          action="{{ url_for('budgets') }}"
+          class="budget-form">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <div class="budget-form-group">
+            <label for="category">Expense Category</label>
+
+            <select id="category"
+                    name="category"
+                    required>
+
+                <option value="">Select a category</option>
+
+                {% for category in categories %}
+                <option value="{{ category }}">
+                    {{ category }}
+                </option>
+                {% endfor %}
+
+            </select>
+        </div>
+
+        <div class="budget-form-group">
+            <label for="monthly_limit">Monthly Limit (₹)</label>
+
+            <input
+                type="number"
+                id="monthly_limit"
+                name="monthly_limit"
+                min="0.01"
+                max="1000000000"
+                step="0.01"
+                placeholder="Example: 5000"
+                required
+            >
+        </div>
+
+        <button type="submit" class="primary-button">
+            Save Monthly Budget
+        </button>
+
+    </form>
+
+</section>
+
+<section class="panel budget-list-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Your Category Budgets</h3>
+            <p>Spending progress for {{ current_month }}</p>
+        </div>
+    </div>
+
+    {% if budgets %}
+
+    <div class="budget-list">
+
+        {% for budget in budgets %}
+
+        <article class="budget-card">
+
+            <div class="budget-card-header">
+
+                <div>
+                    <h4>{{ budget.category }}</h4>
+
+                    <span class="budget-status status-{{ budget.status }}">
+                        {% if budget.status == "exceeded" %}
+                            Budget exceeded
+                        {% elif budget.status == "critical" %}
+                            Critical — 90% or more used
+                        {% elif budget.status == "warning" %}
+                            Warning — 70% or more used
+                        {% else %}
+                            Within budget
+                        {% endif %}
+                    </span>
+                </div>
+
+                <strong class="budget-percentage">
+                    {{ "%.1f"|format(budget.percentage) }}%
+                </strong>
+
+            </div>
+
+            <div class="budget-progress-track">
+                <div
+                    class="budget-progress-fill progress-{{ budget.status }}"
+                    style="width: {{ budget.progress_width }}%;">
+                </div>
+            </div>
+
+            <div class="budget-amount-details">
+
+                <span>
+                    Spent:
+                    <strong>
+                        ₹{{ "%.2f"|format(budget.spent) }}
+                    </strong>
+                </span>
+
+                <span>
+                    Limit:
+                    <strong>
+                        ₹{{ "%.2f"|format(budget.monthly_limit) }}
+                    </strong>
+                </span>
+
+            </div>
+
+            {% if budget.status == "exceeded" %}
+
+            <p class="budget-warning-text">
+                You have exceeded this category's budget by
+                ₹{{ "%.2f"|format(budget.over_by) }}.
+            </p>
+
+            {% else %}
+
+            <p class="budget-remaining-text">
+                ₹{{ "%.2f"|format(budget.remaining) }} remaining.
+            </p>
+
+            {% endif %}
+
+            <form
+                method="POST"
+                action="{{ url_for('delete_budget_page', budget_id=budget.id) }}"
+                onsubmit="return confirm('Are you sure you want to delete this budget?');"
+                class="budget-delete-form">
+
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                >
+
+                <button type="submit" class="delete-button">
+                    Delete Budget
+                </button>
+
+            </form>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <span class="empty-icon">₹</span>
+        <h4>No monthly budgets yet</h4>
+        <p>
+            Create your first category budget using the form above.
+            Your spending progress will appear here.
+        </p>
+    </div>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

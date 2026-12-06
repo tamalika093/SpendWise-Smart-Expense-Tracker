@@ -41,9 +41,107 @@
         <h2>₹{{ "%.2f"|format(summary.balance) }}</h2>
         <p class="summary-note">Your current balance</p>
     </div>
+
+</section>
+
+<!-- MONTHLY BUDGET GUARDIAN PREVIEW -->
+
+<section class="panel budget-dashboard-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Monthly Budget Guardian</h3>
+            <p>Your category limits and spending for this month.</p>
+        </div>
+
+        <a href="{{ url_for('budgets') }}" class="text-link">
+            Manage budgets →
+        </a>
+    </div>
+
+    {% if budget_overview %}
+
+    <div class="budget-preview-grid">
+
+        {% for budget in budget_overview %}
+
+        <article class="budget-preview-card">
+
+            <div class="budget-preview-top">
+
+                <strong>{{ budget.category }}</strong>
+
+                <span class="budget-status status-{{ budget.status }}">
+                    {% if budget.status == "exceeded" %}
+                        Over budget
+                    {% elif budget.status == "critical" %}
+                        90%+ used
+                    {% elif budget.status == "warning" %}
+                        70%+ used
+                    {% else %}
+                        On track
+                    {% endif %}
+                </span>
+
+            </div>
+
+            <div class="budget-progress-track">
+
+                <div
+                    class="budget-progress-fill progress-{{ budget.status }}"
+                    style="width: {{ budget.progress_width }}%;">
+                </div>
+
+            </div>
+
+            <div class="budget-preview-amounts">
+
+                <span>
+                    ₹{{ "%.2f"|format(budget.spent) }} spent
+                </span>
+
+                <span>
+                    ₹{{ "%.2f"|format(budget.monthly_limit) }} limit
+                </span>
+
+            </div>
+
+            {% if budget.status == "exceeded" %}
+
+            <p class="budget-warning-text">
+                Exceeded by ₹{{ "%.2f"|format(budget.over_by) }}
+            </p>
+
+            {% else %}
+
+            <p class="budget-remaining-text">
+                ₹{{ "%.2f"|format(budget.remaining) }} remaining
+            </p>
+
+            {% endif %}
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="budget-empty-preview">
+        <p>You haven't created any monthly budgets yet.</p>
+
+        <a href="{{ url_for('budgets') }}" class="primary-button">
+            + Create Your First Budget
+        </a>
+    </div>
+
+    {% endif %}
+
 </section>
 
 <section class="dashboard-grid">
+
     <div class="panel chart-panel">
         <div class="panel-heading">
             <div>

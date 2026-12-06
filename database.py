@@ -71,6 +71,24 @@ def initialize_database():
             )
         """)
 
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS budgets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            monthly_limit REAL NOT NULL
+                CHECK(monthly_limit > 0),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+            UNIQUE(user_id, category),
+
+            FOREIGN KEY (user_id)
+                REFERENCES users(id)
+                ON DELETE CASCADE
+        );
+    """)
+
         # Improve user-specific transaction queries.
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_transactions_user_date
@@ -430,3 +448,79 @@ def restore_database(backup_path):
     os.replace(temp_path, db_path)
 
     return safety_backup_path
+
+
+def save_user_budget(user_id, category, monthly_limit):
+    """Create or update a user's monthly category budget."""
+    with get_db_connection() as conn:
+        conn.execute("""
+            INSERT INTO budgets (user_id, category, monthly_limit)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id, category)
+            DO UPDATE SET
+                monthly_limit = excluded.monthly_limit,
+                updated_at = CURRENT_TIMESTAMP
+        """, (user_id, category, monthly_limit))
+
+
+def delete_user_budget(budget_id, user_id):
+    """Delete a budget belonging to the logged-in user only."""
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            DELETE FROM budgets
+            WHERE id = ? AND user_id = ?
+        """, (budget_id, user_id))
+
+        return cursor.rowcount > 0
+
+
+def get_user_budget_overview(user_id, month_start, next_month_start):
+    """Calculate monthly spending against each category budget."""
+    with get_db_connection() as conn:
+        rows = conn.execute("""
+            SELECT
+                b.id,
+                b.category,
+                b.monthly_limit,
+                COALESCE(SUM(t.amount), 0) AS spent
+            FROM budgets AS b
+            LEFT JOIN transactions AS t
+                ON t.user_id = b.user_id
+                AND t.category = b.category
+                AND t.transaction_type = 'expense'
+                AND t.transaction_date >= ?
+                AND t.transaction_date < ?
+            WHERE b.user_id = ?
+            GROUP BY b.id, b.category, b.monthly_limit
+            ORDER BY b.category COLLATE NOCASE
+        """, (month_start, next_month_start, user_id)).fetchall()
+
+    overview = []
+
+    for row in rows:
+        limit = float(row["monthly_limit"])
+        spent = float(row["spent"])
+        percentage = (spent / limit) * 100
+
+        if percentage >= 100:
+            status = "exceeded"
+        elif percentage >= 90:
+            status = "critical"
+        elif percentage >= 70:
+            status = "warning"
+        else:
+            status = "good"
+
+        overview.append({
+            "id": row["id"],
+            "category": row["category"],
+            "monthly_limit": limit,
+            "spent": spent,
+            "percentage": percentage,
+            "progress_width": min(percentage, 100),
+            "remaining": max(limit - spent, 0),
+            "over_by": max(spent - limit, 0),
+            "status": status
+        })
+
+    return overview
