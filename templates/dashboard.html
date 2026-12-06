@@ -137,13 +137,14 @@
     </div>
 
     {% endif %}
+</section>
 
 <!-- SAFE-TO-SPEND DASHBOARD PREVIEW -->
 <section class="panel safe-dashboard-panel">
     <div class="panel-heading">
         <div>
             <h3>MoneyMap</h3>
-            <p><p>Know what you can afford before your next payday.</p></p>
+            <p>Know what you can afford before your next payday.</p>
         </div>
 
         <a href="{{ url_for('safe_to_spend_page') }}" class="text-link">
@@ -185,14 +186,12 @@
     </div>
     {% else %}
     <div class="budget-empty-preview">
-        <p>Set up your salary and payday to calculate your safe-to-spend amount.</p>
+        <p>Set up your salary and payday to calculate your MoneyMap estimate.</p>
         <a href="{{ url_for('safe_to_spend_page') }}" class="primary-button">
             Set Up MoneyMap
         </a>
     </div>
     {% endif %}
-</section>
-
 </section>
 
 <section class="dashboard-grid">
