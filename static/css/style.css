@@ -2287,3 +2287,439 @@ textarea {
         padding: 18px;
     }
 }
+
+/* =====================================
+   SAVINGS GOALS AND EMI FREEDOM
+===================================== */
+
+.goal-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 17px;
+    margin-bottom: 22px;
+}
+
+.goal-summary-card {
+    padding: 21px;
+    border: 1px solid #e1e8f2;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 7px 22px rgba(30, 64, 120, .06);
+}
+
+.goal-summary-card span {
+    display: block;
+    margin-bottom: 12px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.goal-summary-card h2 {
+    margin: 0;
+    color: #172554;
+    font-size: 23px;
+    overflow-wrap: anywhere;
+}
+
+.goal-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    margin-bottom: 24px;
+}
+
+.goal-form-panel {
+    min-width: 0;
+}
+
+.goal-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 19px;
+}
+
+.goal-form label {
+    margin-top: 5px;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.goal-form input {
+    width: 100%;
+    min-height: 43px;
+    padding: 10px 12px;
+    border: 1px solid #dbe3ef;
+    border-radius: 9px;
+    outline: none;
+    background: #f8faff;
+    color: #172554;
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.goal-form input:focus,
+.goal-contribution-form input:focus {
+    border-color: #4169e1;
+    box-shadow: 0 0 0 3px rgba(65, 105, 225, .11);
+}
+
+.goal-form .primary-button {
+    width: 100%;
+    min-height: 43px;
+    margin-top: 10px;
+    border: 0;
+    cursor: pointer;
+}
+
+.goal-form-help {
+    margin: 2px 0;
+    color: #7b879b;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.goals-list-panel,
+.loans-list-panel {
+    margin-bottom: 24px;
+}
+
+.goal-list,
+.loan-list {
+    display: grid;
+    gap: 16px;
+    margin-top: 18px;
+}
+
+.goal-card,
+.loan-card {
+    padding: 19px;
+    border: 1px solid #e1e8f2;
+    border-radius: 13px;
+    background: #ffffff;
+}
+
+.goal-card-heading,
+.loan-card-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 17px;
+}
+
+.goal-card-heading h4,
+.loan-card-heading h4 {
+    margin: 0 0 6px;
+    color: #172554;
+    font-size: 16px;
+}
+
+.goal-card-heading p,
+.loan-card-heading p {
+    margin: 0;
+    color: #7b879b;
+    font-size: 11px;
+}
+
+.goal-status,
+.loan-interest-badge {
+    display: inline-block;
+    padding: 6px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.goal-active {
+    background: #e8f0ff;
+    color: #2456c5;
+}
+
+.goal-completed {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.goal-overdue {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.goal-progress-track {
+    width: 100%;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: #e8edf5;
+}
+
+.goal-progress-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #4169e1, #16a36a);
+}
+
+.goal-progress-details {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.goal-progress-details strong {
+    color: #2456c5;
+}
+
+.goal-extra-details {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 17px;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.goal-extra-details strong {
+    color: #172554;
+}
+
+.goal-contribution-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 9px;
+    margin-top: 17px;
+}
+
+.goal-contribution-form input {
+    min-width: 0;
+    min-height: 39px;
+    padding: 9px 10px;
+    border: 1px solid #dbe3ef;
+    border-radius: 8px;
+    outline: none;
+    background: #f8faff;
+    color: #172554;
+    font-family: inherit;
+    font-size: 11px;
+}
+
+.goal-contribution-form .primary-button {
+    min-height: 39px;
+    padding: 8px 12px;
+    border: 0;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+.goal-delete-form,
+.loan-delete-form {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 13px;
+}
+
+.goal-delete-button {
+    min-height: 32px;
+    padding: 7px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: #fee2e2;
+    color: #b91c1c;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.goal-delete-button:hover {
+    background: #fecaca;
+}
+
+.loan-interest-badge {
+    background: #fff1db;
+    color: #9a5800;
+}
+
+.loan-facts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 17px;
+}
+
+.loan-facts-grid > div {
+    padding: 13px;
+    border: 1px solid #e1e8f2;
+    border-radius: 9px;
+    background: #f8faff;
+}
+
+.loan-facts-grid span,
+.loan-comparison span {
+    display: block;
+    margin-bottom: 7px;
+    color: #64748b;
+    font-size: 10px;
+}
+
+.loan-facts-grid strong {
+    color: #172554;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.loan-comparison {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.loan-comparison > div {
+    padding: 14px;
+    border-radius: 10px;
+    background: #f0f5ff;
+}
+
+.loan-comparison strong {
+    color: #172554;
+    font-size: 16px;
+}
+
+.loan-savings-highlight {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 13px;
+    padding: 14px;
+    border-radius: 10px;
+    background: #e9f9ef;
+    color: #166534;
+    font-size: 12px;
+}
+
+.loan-savings-highlight strong {
+    font-size: 13px;
+}
+
+.loan-payoff-date,
+.loan-next-date {
+    margin: 12px 0 0;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.loan-payoff-date strong {
+    color: #172554;
+}
+
+.loan-warning {
+    padding: 13px;
+    border-radius: 9px;
+    background: #fff1f1;
+    color: #b91c1c;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.goal-calculation-note {
+    margin-bottom: 30px;
+    padding: 21px 24px;
+    border: 1px solid #e1e8f2;
+    border-radius: 13px;
+    background: #ffffff;
+}
+
+.goal-calculation-note h3 {
+    margin: 0 0 14px;
+    color: #172554;
+    font-size: 16px;
+}
+
+.goal-calculation-note p {
+    margin: 8px 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.goal-calculation-note strong {
+    color: #334155;
+}
+
+.goals-dashboard-panel {
+    margin-bottom: 24px;
+}
+
+.goals-dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 13px;
+    margin-top: 18px;
+}
+
+.goals-dashboard-item {
+    min-width: 0;
+    padding: 15px;
+    border: 1px solid #e1e8f2;
+    border-radius: 10px;
+    background: #f8faff;
+}
+
+.goals-dashboard-item span {
+    display: block;
+    margin-bottom: 8px;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.goals-dashboard-item strong {
+    color: #172554;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+    .goal-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .goals-dashboard-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 650px) {
+    .goal-summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .goal-contribution-form {
+        grid-template-columns: 1fr;
+    }
+
+    .goal-progress-details {
+        flex-wrap: wrap;
+    }
+
+    .loan-facts-grid,
+    .loan-comparison,
+    .goals-dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .goal-card,
+    .loan-card {
+        padding: 15px;
+    }
+}

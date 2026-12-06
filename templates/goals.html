@@ -1,0 +1,509 @@
+{% extends "base.html" %}
+
+{% block title %}Goals & EMI Freedom | SpendWise{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">BUILD YOUR FINANCIAL FUTURE</p>
+        <h1>Savings Goals & EMI Freedom</h1>
+        <p class="page-subtitle">
+            Turn your savings plans into milestones and find a faster
+            path to becoming debt-free.
+        </p>
+    </div>
+</section>
+
+<section class="goal-summary-grid">
+
+    <article class="goal-summary-card">
+        <span>Total Goal Targets</span>
+        <h2>₹{{ "%.2f"|format(total_goal_target) }}</h2>
+    </article>
+
+    <article class="goal-summary-card">
+        <span>Total Saved</span>
+        <h2>₹{{ "%.2f"|format(total_goal_saved) }}</h2>
+    </article>
+
+    <article class="goal-summary-card">
+        <span>Still Needed</span>
+        <h2>₹{{ "%.2f"|format(total_goal_remaining) }}</h2>
+    </article>
+
+</section>
+
+<section class="goal-layout">
+
+    <div class="panel goal-form-panel">
+        <div class="panel-heading">
+            <div>
+                <h3>Create a Savings Goal</h3>
+                <p>Give your next financial milestone a target.</p>
+            </div>
+        </div>
+
+        <form
+            action="{{ url_for('savings_goals_page') }}"
+            method="POST"
+            class="goal-form"
+        >
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+
+            <label for="goal_name">Goal Name</label>
+            <input
+                type="text"
+                id="goal_name"
+                name="name"
+                maxlength="100"
+                required
+                placeholder="Example: Emergency Fund"
+            >
+
+            <label for="goal_target">Target Amount (₹)</label>
+            <input
+                type="number"
+                id="goal_target"
+                name="target_amount"
+                min="0.01"
+                max="1000000000"
+                step="0.01"
+                required
+                placeholder="Example: 50000"
+            >
+
+            <label for="goal_date">Target Date</label>
+            <input
+                type="date"
+                id="goal_date"
+                name="target_date"
+                min="{{ today }}"
+                required
+            >
+
+            <button type="submit" class="primary-button">
+                + Create Goal
+            </button>
+        </form>
+    </div>
+
+    <div class="panel goal-form-panel">
+        <div class="panel-heading">
+            <div>
+                <h3>EMI Freedom Planner</h3>
+                <p>
+                    See how extra monthly payments could help you
+                    repay a loan sooner.
+                </p>
+            </div>
+        </div>
+
+        <form
+            action="{{ url_for('add_loan_plan_page') }}"
+            method="POST"
+            class="goal-form"
+        >
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+
+            <label for="loan_name">Loan Name</label>
+            <input
+                type="text"
+                id="loan_name"
+                name="loan_name"
+                maxlength="100"
+                required
+                placeholder="Example: Education Loan"
+            >
+
+            <label for="lender">Bank / Lender (Optional)</label>
+            <input
+                type="text"
+                id="lender"
+                name="lender"
+                maxlength="100"
+                placeholder="Example: Your bank"
+            >
+
+            <label for="principal">Outstanding Principal (₹)</label>
+            <input
+                type="number"
+                id="principal"
+                name="outstanding_principal"
+                min="0.01"
+                max="1000000000"
+                step="0.01"
+                required
+                placeholder="Example: 300000"
+            >
+
+            <label for="interest_rate">Annual Interest Rate (%)</label>
+            <input
+                type="number"
+                id="interest_rate"
+                name="annual_interest_rate"
+                min="0"
+                max="100"
+                step="0.01"
+                required
+                placeholder="Example: 9.5"
+            >
+
+            <label for="monthly_emi">Monthly EMI (₹)</label>
+            <input
+                type="number"
+                id="monthly_emi"
+                name="monthly_emi"
+                min="0.01"
+                max="1000000000"
+                step="0.01"
+                required
+                placeholder="Example: 10000"
+            >
+
+            <label for="extra_payment">Extra Monthly Payment (₹)</label>
+            <input
+                type="number"
+                id="extra_payment"
+                name="extra_monthly_payment"
+                min="0"
+                max="1000000000"
+                step="0.01"
+                value="0"
+                required
+                placeholder="Example: 2000"
+            >
+
+            <label for="next_due_date">Next EMI Date</label>
+            <input
+                type="date"
+                id="next_due_date"
+                name="next_due_date"
+                required
+            >
+
+            <p class="goal-form-help">
+                The extra payment is used for an estimate only.
+                It is not automatically deducted from your balance.
+            </p>
+
+            <button type="submit" class="primary-button">
+                + Add Loan Plan
+            </button>
+        </form>
+    </div>
+
+</section>
+
+<section class="panel goals-list-panel">
+    <div class="panel-heading">
+        <div>
+            <h3>Your Savings Goals</h3>
+            <p>Track your progress toward each target.</p>
+        </div>
+    </div>
+
+    {% if goals %}
+
+    <div class="goal-list">
+
+        {% for goal in goals %}
+
+        <article class="goal-card">
+
+            <div class="goal-card-heading">
+                <div>
+                    <h4>{{ goal.name }}</h4>
+                    <p>
+                        Target date:
+                        {{ goal.target_date.strftime("%d %B %Y") }}
+                    </p>
+                </div>
+
+                {% if goal.status == "completed" %}
+                <span class="goal-status goal-completed">Completed</span>
+                {% elif goal.status == "overdue" %}
+                <span class="goal-status goal-overdue">Past target date</span>
+                {% else %}
+                <span class="goal-status goal-active">In progress</span>
+                {% endif %}
+            </div>
+
+            <div class="goal-progress-track">
+                <div
+                    class="goal-progress-fill"
+                    style="width: {{ goal.progress_width }}%;">
+                </div>
+            </div>
+
+            <div class="goal-progress-details">
+                <span>
+                    ₹{{ "%.2f"|format(goal.saved_amount) }} saved
+                </span>
+                <strong>
+                    {{ "%.1f"|format(goal.percentage) }}%
+                </strong>
+                <span>
+                    ₹{{ "%.2f"|format(goal.target_amount) }} target
+                </span>
+            </div>
+
+            <div class="goal-extra-details">
+                <span>
+                    Remaining:
+                    <strong>₹{{ "%.2f"|format(goal.remaining) }}</strong>
+                </span>
+
+                {% if goal.remaining > 0 %}
+                <span>
+                    Monthly savings needed:
+                    <strong>₹{{ "%.2f"|format(goal.monthly_needed) }}</strong>
+                </span>
+                {% endif %}
+            </div>
+
+            {% if goal.remaining > 0 %}
+
+            <form
+                action="{{ url_for('contribute_to_goal_page', goal_id=goal.id) }}"
+                method="POST"
+                class="goal-contribution-form"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                >
+
+                <input
+                    type="number"
+                    name="amount"
+                    min="0.01"
+                    max="{{ goal.remaining }}"
+                    step="0.01"
+                    required
+                    placeholder="Contribution amount (₹)"
+                >
+
+                <input
+                    type="text"
+                    name="note"
+                    maxlength="150"
+                    placeholder="Optional note"
+                >
+
+                <button type="submit" class="primary-button">
+                    Add Savings
+                </button>
+            </form>
+
+            {% endif %}
+
+            <form
+                action="{{ url_for('delete_savings_goal_page', goal_id=goal.id) }}"
+                method="POST"
+                class="goal-delete-form"
+                onsubmit="return confirm('Delete this savings goal and its contribution history?');"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                >
+                <button type="submit" class="goal-delete-button">
+                    Delete Goal
+                </button>
+            </form>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <h4>No savings goals yet</h4>
+        <p>Create your first goal to start tracking your progress.</p>
+    </div>
+
+    {% endif %}
+</section>
+
+<section class="panel loans-list-panel">
+    <div class="panel-heading">
+        <div>
+            <h3>Your EMI Freedom Plans</h3>
+            <p>
+                Compare your regular EMI with the estimated payoff
+                if you make an additional monthly payment.
+            </p>
+        </div>
+    </div>
+
+    {% if loans %}
+
+    <div class="loan-list">
+
+        {% for loan in loans %}
+
+        <article class="loan-card">
+
+            <div class="loan-card-heading">
+                <div>
+                    <h4>{{ loan.loan_name }}</h4>
+                    {% if loan.lender %}
+                    <p>{{ loan.lender }}</p>
+                    {% endif %}
+                </div>
+
+                <span class="loan-interest-badge">
+                    {{ "%.2f"|format(loan.annual_interest_rate) }}% p.a.
+                </span>
+            </div>
+
+            <div class="loan-facts-grid">
+                <div>
+                    <span>Outstanding Principal</span>
+                    <strong>
+                        ₹{{ "%.2f"|format(loan.principal) }}
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Regular EMI</span>
+                    <strong>
+                        ₹{{ "%.2f"|format(loan.monthly_emi) }}
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Extra Monthly Payment</span>
+                    <strong>
+                        ₹{{ "%.2f"|format(loan.extra_monthly_payment) }}
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Total Planned Payment</span>
+                    <strong>
+                        ₹{{ "%.2f"|format(loan.total_monthly_payment) }}
+                    </strong>
+                </div>
+            </div>
+
+            {% if loan.regular_months is none %}
+            <p class="loan-warning">
+                Your regular EMI does not cover the estimated monthly
+                interest. Increase the EMI or review the loan details.
+            </p>
+            {% else %}
+            <div class="loan-comparison">
+                <div>
+                    <span>Regular payoff</span>
+                    <strong>{{ loan.regular_months }} months</strong>
+                </div>
+
+                <div>
+                    <span>With extra payment</span>
+                    <strong>
+                        {{ loan.accelerated_months }} months
+                    </strong>
+                </div>
+            </div>
+
+            <div class="loan-savings-highlight">
+                {% if loan.months_saved > 0 %}
+                <strong>
+                    {{ loan.months_saved }} month(s) earlier
+                </strong>
+                {% else %}
+                <strong>No additional payoff time saved yet</strong>
+                {% endif %}
+
+                <span>
+                    Estimated interest saved:
+                    ₹{{ "%.2f"|format(loan.interest_saved) }}
+                </span>
+            </div>
+
+            <p class="loan-payoff-date">
+                Estimated payoff with extra payment:
+                <strong>
+                    {{ loan.payoff_date.strftime("%d %B %Y") }}
+                </strong>
+            </p>
+            {% endif %}
+
+            <p class="loan-next-date">
+                Next EMI date:
+                {{ loan.next_due_date.strftime("%d %B %Y") }}
+            </p>
+
+            <form
+                action="{{ url_for('delete_loan_plan_page', loan_id=loan.id) }}"
+                method="POST"
+                class="loan-delete-form"
+                onsubmit="return confirm('Delete this loan plan?');"
+            >
+                <input
+                    type="hidden"
+                    name="csrf_token"
+                    value="{{ csrf_token() }}"
+                >
+                <button type="submit" class="goal-delete-button">
+                    Delete Loan Plan
+                </button>
+            </form>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        <h4>No loan plans added</h4>
+        <p>Add a loan above to explore your EMI freedom options.</p>
+    </div>
+
+    {% endif %}
+</section>
+
+<section class="goal-calculation-note">
+    <h3>How these calculations work</h3>
+
+    <p>
+        <strong>Goal remaining</strong> =
+        Target Amount − Recorded Contributions
+    </p>
+
+    <p>
+        <strong>Monthly savings needed</strong> =
+        Goal Remaining ÷ Remaining Saving Months
+    </p>
+
+    <p>
+        The EMI planner compares the estimated loan payoff using
+        your regular EMI against the payoff using your EMI plus
+        your optional extra monthly payment.
+    </p>
+
+    <p>
+        Loan estimates assume a fixed interest rate and monthly
+        payments. They are projections, not lender quotations.
+    </p>
+</section>
+
+{% endblock %}

@@ -116,6 +116,17 @@
                     MoneyMap
                 </a>
 
+                <a href="{{ url_for('savings_goals_page') }}"
+                    class="{% if request.endpoint in [
+                    'savings_goals_page',
+                    'contribute_to_goal_page',
+                    'delete_savings_goal_page',
+                    'add_loan_plan_page',
+                    'delete_loan_plan_page'
+                    ] %}active{% endif %}">
+                    Goals & Freedom
+                </a>
+
             </nav>
 
             <div class="nav-user">

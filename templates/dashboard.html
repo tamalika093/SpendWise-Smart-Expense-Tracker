@@ -194,6 +194,64 @@
     {% endif %}
 </section>
 
+</section>
+
+<!-- SAVINGS GOALS AND EMI FREEDOM PREVIEW -->
+
+<section class="panel goals-dashboard-panel">
+
+    <div class="panel-heading">
+        <div>
+            <h3>Savings Goals & EMI Freedom</h3>
+            <p>Build your savings and plan your path to debt freedom.</p>
+        </div>
+
+        <a href="{{ url_for('savings_goals_page') }}" class="text-link">
+            View plans →
+        </a>
+    </div>
+
+    <div class="goals-dashboard-grid">
+
+        <div class="goals-dashboard-item">
+            <span>Active Savings Goals</span>
+            <strong>{{ savings_goals|length }}</strong>
+        </div>
+
+        <div class="goals-dashboard-item">
+            <span>Amount Saved</span>
+            <strong>
+                ₹{{ "%.2f"|format(savings_goals|sum(attribute='saved_amount')) }}
+            </strong>
+        </div>
+
+        <div class="goals-dashboard-item">
+            <span>Remaining Goal Amount</span>
+            <strong>
+                ₹{{ "%.2f"|format(savings_goals|sum(attribute='remaining')) }}
+            </strong>
+        </div>
+
+        <div class="goals-dashboard-item">
+            <span>Loan Plans</span>
+            <strong>{{ loan_overview|length }}</strong>
+        </div>
+
+    </div>
+
+    {% if not savings_goals and not loan_overview %}
+    <div class="budget-empty-preview">
+        <p>You haven't created any savings goals or loan plans yet.</p>
+        <a href="{{ url_for('savings_goals_page') }}" class="primary-button">
+            Get Started
+        </a>
+    </div>
+    {% endif %}
+
+</section>
+
+<section class="dashboard-grid">
+
 <section class="dashboard-grid">
 
     <div class="panel chart-panel">

@@ -127,6 +127,79 @@ def initialize_database():
             CREATE INDEX IF NOT EXISTS idx_obligations_user_due
             ON financial_obligations(user_id, due_date, is_paid)
         """)
+
+        # Savings goals
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS savings_goals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                target_amount REAL NOT NULL CHECK(target_amount > 0),
+                target_date TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        # Individual contributions to savings goals
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS savings_goal_contributions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                goal_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                amount REAL NOT NULL CHECK(amount > 0),
+                contribution_date TEXT NOT NULL,
+                note TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (goal_id)
+                    REFERENCES savings_goals(id)
+                    ON DELETE CASCADE,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_savings_goals_user
+            ON savings_goals(user_id, target_date)
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_goal_contributions
+            ON savings_goal_contributions(user_id, goal_id)
+        """)
+
+        # Separate loan information for EMI payoff projections
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS loan_plans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                loan_name TEXT NOT NULL,
+                lender TEXT,
+                outstanding_principal REAL NOT NULL
+                    CHECK(outstanding_principal > 0),
+                annual_interest_rate REAL NOT NULL
+                    CHECK(annual_interest_rate >= 0),
+                monthly_emi REAL NOT NULL
+                    CHECK(monthly_emi > 0),
+                extra_monthly_payment REAL NOT NULL DEFAULT 0
+                    CHECK(extra_monthly_payment >= 0),
+                next_due_date TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_loan_plans_user
+            ON loan_plans(user_id)
+        """)
         
 
         # Improve user-specific transaction queries.
@@ -723,6 +796,199 @@ def delete_financial_obligation(obligation_id, user_id):
             WHERE id = ? AND user_id = ?
         """, (
             obligation_id,
+            user_id
+        ))
+
+        return cursor.rowcount > 0
+
+    # ==========================================
+# SAVINGS GOALS
+# ==========================================
+
+def create_savings_goal(
+    user_id,
+    name,
+    target_amount,
+    target_date
+):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            INSERT INTO savings_goals (
+                user_id,
+                name,
+                target_amount,
+                target_date
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            user_id,
+            name,
+            target_amount,
+            target_date
+        ))
+
+        return cursor.lastrowid
+
+
+def get_user_savings_goals(user_id):
+    with get_db_connection() as conn:
+        goals = conn.execute("""
+            SELECT
+                g.id,
+                g.name,
+                g.target_amount,
+                g.target_date,
+                g.created_at,
+                COALESCE(SUM(c.amount), 0) AS saved_amount
+            FROM savings_goals AS g
+            LEFT JOIN savings_goal_contributions AS c
+                ON c.goal_id = g.id
+                AND c.user_id = g.user_id
+            WHERE g.user_id = ?
+            GROUP BY g.id
+            ORDER BY g.target_date ASC, g.id DESC
+        """, (user_id,)).fetchall()
+
+    return goals
+
+
+def add_savings_contribution(
+    goal_id,
+    user_id,
+    amount,
+    contribution_date,
+    note=""
+):
+    with get_db_connection() as conn:
+
+        goal = conn.execute("""
+            SELECT
+                g.target_amount,
+                COALESCE(SUM(c.amount), 0) AS saved_amount
+            FROM savings_goals AS g
+            LEFT JOIN savings_goal_contributions AS c
+                ON c.goal_id = g.id
+                AND c.user_id = g.user_id
+            WHERE g.id = ?
+              AND g.user_id = ?
+            GROUP BY g.id
+        """, (
+            goal_id,
+            user_id
+        )).fetchone()
+
+        if goal is None:
+            return False
+
+        remaining = (
+            float(goal["target_amount"])
+            - float(goal["saved_amount"])
+        )
+
+        if amount > remaining:
+            return False
+
+        conn.execute("""
+            INSERT INTO savings_goal_contributions (
+                goal_id,
+                user_id,
+                amount,
+                contribution_date,
+                note
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            goal_id,
+            user_id,
+            amount,
+            contribution_date,
+            note
+        ))
+
+        return True
+
+
+def delete_savings_goal(goal_id, user_id):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            DELETE FROM savings_goals
+            WHERE id = ? AND user_id = ?
+        """, (
+            goal_id,
+            user_id
+        ))
+
+        return cursor.rowcount > 0
+
+
+# ==========================================
+# EMI FREEDOM PLANNER
+# ==========================================
+
+def create_loan_plan(
+    user_id,
+    loan_name,
+    lender,
+    outstanding_principal,
+    annual_interest_rate,
+    monthly_emi,
+    extra_monthly_payment,
+    next_due_date
+):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            INSERT INTO loan_plans (
+                user_id,
+                loan_name,
+                lender,
+                outstanding_principal,
+                annual_interest_rate,
+                monthly_emi,
+                extra_monthly_payment,
+                next_due_date
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            user_id,
+            loan_name,
+            lender,
+            outstanding_principal,
+            annual_interest_rate,
+            monthly_emi,
+            extra_monthly_payment,
+            next_due_date
+        ))
+
+        return cursor.lastrowid
+
+
+def get_user_loan_plans(user_id):
+    with get_db_connection() as conn:
+        loans = conn.execute("""
+            SELECT
+                id,
+                loan_name,
+                lender,
+                outstanding_principal,
+                annual_interest_rate,
+                monthly_emi,
+                extra_monthly_payment,
+                next_due_date
+            FROM loan_plans
+            WHERE user_id = ?
+            ORDER BY id DESC
+        """, (user_id,)).fetchall()
+
+    return loans
+
+
+def delete_loan_plan(loan_id, user_id):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            DELETE FROM loan_plans
+            WHERE id = ? AND user_id = ?
+        """, (
+            loan_id,
             user_id
         ))
 

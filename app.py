@@ -1,6 +1,7 @@
 import os
 import re
 import math
+from calendar import monthrange
 from datetime import date, timedelta
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -37,7 +38,14 @@ from database import (
     add_financial_obligation,
     get_user_obligations,
     mark_financial_obligation_paid,
-    delete_financial_obligation
+    delete_financial_obligation,
+    create_savings_goal,
+    get_user_savings_goals,
+    add_savings_contribution,
+    delete_savings_goal,
+    create_loan_plan,
+    get_user_loan_plans,
+    delete_loan_plan
 )
 
 
@@ -199,6 +207,229 @@ def build_safe_to_spend_overview(user_id):
         "due_obligations": due_obligations,
         "all_obligations": all_obligations
     }
+
+def build_savings_goal_overview(user_id):
+    today = date.today()
+    goals = get_user_savings_goals(user_id)
+
+    overview = []
+
+    for goal in goals:
+        target = float(goal["target_amount"])
+        saved = float(goal["saved_amount"])
+
+        remaining = max(target - saved, 0)
+
+        target_date = date.fromisoformat(
+            goal["target_date"]
+        )
+
+        days_remaining = max(
+            (target_date - today).days,
+            0
+        )
+
+        if target_date < today and remaining > 0:
+            months_remaining = 0
+        else:
+            months_remaining = (
+                (target_date.year - today.year) * 12
+                + target_date.month - today.month
+                + (1 if target_date.day >= today.day else 0)
+            )
+
+            months_remaining = max(months_remaining, 1)
+
+        monthly_needed = (
+            remaining / months_remaining
+            if months_remaining > 0
+            else remaining
+        )
+
+        percentage = (
+            min((saved / target) * 100, 100)
+            if target > 0
+            else 0
+        )
+
+        if remaining <= 0:
+            status = "completed"
+        elif target_date < today:
+            status = "overdue"
+        else:
+            status = "active"
+
+        overview.append({
+            "id": goal["id"],
+            "name": goal["name"],
+            "target_amount": target,
+            "saved_amount": saved,
+            "remaining": remaining,
+            "target_date": target_date,
+            "days_remaining": days_remaining,
+            "months_remaining": months_remaining,
+            "monthly_needed": monthly_needed,
+            "percentage": percentage,
+            "progress_width": percentage,
+            "status": status
+        })
+
+    return overview
+
+def simulate_loan_payoff(principal, annual_rate, monthly_payment):
+    """
+    Estimate payoff duration and interest using monthly
+    amortization. Returns None if the payment cannot repay
+    the loan or the projection exceeds 100 years.
+    """
+
+    if principal <= 0 or monthly_payment <= 0:
+        return None
+
+    monthly_rate = annual_rate / 1200
+
+    balance = principal
+    total_interest = 0
+    months = 0
+
+    while balance > 0.01 and months < 1200:
+
+        interest = balance * monthly_rate
+
+        # The payment must cover the monthly interest.
+        if monthly_payment <= interest:
+            return None
+
+        principal_payment = monthly_payment - interest
+
+        if principal_payment >= balance:
+            total_interest += interest
+            balance = 0
+        else:
+            balance -= principal_payment
+            total_interest += interest
+
+        months += 1
+
+    if balance > 0.01:
+        return None
+
+    return {
+        "months": months,
+        "total_interest": total_interest,
+        "total_paid": principal + total_interest
+    }
+
+
+def add_months_to_date(original_date, months):
+    month_index = (
+        original_date.month - 1 + months
+    )
+
+    year = original_date.year + month_index // 12
+    month = month_index % 12 + 1
+
+    day = min(
+        original_date.day,
+        monthrange(year, month)[1]
+    )
+
+    return date(year, month, day)
+
+
+def build_loan_freedom_overview(user_id):
+    loans = get_user_loan_plans(user_id)
+
+    overview = []
+
+    for loan in loans:
+        principal = float(
+            loan["outstanding_principal"]
+        )
+
+        annual_rate = float(
+            loan["annual_interest_rate"]
+        )
+
+        emi = float(loan["monthly_emi"])
+
+        extra = float(
+            loan["extra_monthly_payment"]
+        )
+
+        regular_projection = simulate_loan_payoff(
+            principal,
+            annual_rate,
+            emi
+        )
+
+        accelerated_projection = simulate_loan_payoff(
+            principal,
+            annual_rate,
+            emi + extra
+        )
+
+        if regular_projection:
+            regular_months = regular_projection["months"]
+            regular_interest = regular_projection["total_interest"]
+        else:
+            regular_months = None
+            regular_interest = None
+
+        if accelerated_projection:
+            accelerated_months = accelerated_projection["months"]
+            accelerated_interest = accelerated_projection["total_interest"]
+        else:
+            accelerated_months = None
+            accelerated_interest = None
+
+        months_saved = None
+        interest_saved = None
+        payoff_date = None
+
+        if accelerated_projection:
+            next_due_date = date.fromisoformat(
+                loan["next_due_date"]
+            )
+
+            payoff_date = add_months_to_date(
+                next_due_date,
+                accelerated_months - 1
+            )
+
+            if regular_projection:
+                months_saved = max(
+                    regular_months - accelerated_months,
+                    0
+                )
+
+                interest_saved = max(
+                    regular_interest - accelerated_interest,
+                    0
+                )
+
+        overview.append({
+            "id": loan["id"],
+            "loan_name": loan["loan_name"],
+            "lender": loan["lender"],
+            "principal": principal,
+            "annual_interest_rate": annual_rate,
+            "monthly_emi": emi,
+            "extra_monthly_payment": extra,
+            "total_monthly_payment": emi + extra,
+            "next_due_date": date.fromisoformat(
+                loan["next_due_date"]
+            ),
+            "regular_months": regular_months,
+            "regular_interest": regular_interest,
+            "accelerated_months": accelerated_months,
+            "accelerated_interest": accelerated_interest,
+            "months_saved": months_saved,
+            "interest_saved": interest_saved,
+            "payoff_date": payoff_date
+        })
+
+    return overview
 
 
 def validate_password(password):
@@ -444,6 +675,9 @@ def dashboard():
     )
 
     safe_to_spend = build_safe_to_spend_overview(user_id)
+    savings_goals = build_savings_goal_overview(user_id)
+
+    loan_overview = build_loan_freedom_overview(user_id)
 
     chart_labels = [item["category"] for item in breakdown]
     chart_values = [item["total"] for item in breakdown]
@@ -457,6 +691,8 @@ def dashboard():
         chart_values=chart_values,
         budget_overview=budget_overview,
         safe_to_spend=safe_to_spend,
+        savings_goals=savings_goals,
+        loan_overview=loan_overview,
     )
 
 
@@ -759,6 +995,307 @@ def delete_obligation_page(obligation_id):
         flash("Payment obligation not found.", "error")
 
     return redirect(url_for("safe_to_spend_page"))
+
+# ==========================================
+# SAVINGS GOALS
+# ==========================================
+
+@app.route("/goals", methods=["GET", "POST"])
+def savings_goals_page():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    if request.method == "POST":
+
+        name = request.form.get(
+            "name", ""
+        ).strip()
+
+        target_text = request.form.get(
+            "target_amount", ""
+        ).strip()
+
+        target_date_text = request.form.get(
+            "target_date", ""
+        ).strip()
+
+        if not name or len(name) > 100:
+            flash("Enter a goal name of up to 100 characters.", "error")
+            return redirect(url_for("savings_goals_page"))
+
+        try:
+            target_amount = float(target_text)
+        except (ValueError, TypeError):
+            target_amount = 0
+
+        if (
+            not math.isfinite(target_amount)
+            or not 0 < target_amount <= 1_000_000_000
+        ):
+            flash("Enter a valid target amount.", "error")
+            return redirect(url_for("savings_goals_page"))
+
+        try:
+            target_date = date.fromisoformat(target_date_text)
+        except (ValueError, TypeError):
+            flash("Enter a valid target date.", "error")
+            return redirect(url_for("savings_goals_page"))
+
+        if target_date < date.today():
+            flash("The target date cannot be in the past.", "error")
+            return redirect(url_for("savings_goals_page"))
+
+        create_savings_goal(
+            user_id,
+            name,
+            target_amount,
+            target_date.isoformat()
+        )
+
+        flash("Savings goal created successfully!", "success")
+        return redirect(url_for("savings_goals_page"))
+
+    goals = build_savings_goal_overview(user_id)
+    loans = build_loan_freedom_overview(user_id)
+
+    return render_template(
+        "goals.html",
+        goals=goals,
+        loans=loans,
+        today=date.today().isoformat(),
+        total_goal_target=sum(g["target_amount"] for g in goals),
+        total_goal_saved=sum(g["saved_amount"] for g in goals),
+        total_goal_remaining=sum(g["remaining"] for g in goals)
+    )
+
+
+@app.route(
+    "/goals/<int:goal_id>/contribute",
+    methods=["POST"]
+)
+def contribute_to_goal_page(goal_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    amount_text = request.form.get(
+        "amount", ""
+    ).strip()
+
+    note = request.form.get(
+        "note", ""
+    ).strip()
+
+    try:
+        amount = float(amount_text)
+    except (ValueError, TypeError):
+        amount = 0
+
+    if (
+        not math.isfinite(amount)
+        or not 0 < amount <= 1_000_000_000
+    ):
+        flash("Enter a valid contribution amount.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    if len(note) > 150:
+        flash("Contribution note is too long.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    saved = add_savings_contribution(
+        goal_id,
+        session["user_id"],
+        amount,
+        date.today().isoformat(),
+        note
+    )
+
+    if saved:
+        flash("Savings contribution recorded!", "success")
+    else:
+        flash(
+            "Goal not found or contribution exceeds the remaining target.",
+            "error"
+        )
+
+    return redirect(url_for("savings_goals_page"))
+
+
+@app.route(
+    "/goals/<int:goal_id>/delete",
+    methods=["POST"]
+)
+def delete_savings_goal_page(goal_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    deleted = delete_savings_goal(
+        goal_id,
+        session["user_id"]
+    )
+
+    if deleted:
+        flash("Savings goal deleted.", "success")
+    else:
+        flash("Savings goal not found.", "error")
+
+    return redirect(url_for("savings_goals_page"))
+
+
+# ==========================================
+# EMI FREEDOM PLANNER
+# ==========================================
+
+@app.route("/loans", methods=["POST"])
+def add_loan_plan_page():
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    loan_name = request.form.get(
+        "loan_name", ""
+    ).strip()
+
+    lender = request.form.get(
+        "lender", ""
+    ).strip()
+
+    principal_text = request.form.get(
+        "outstanding_principal", ""
+    ).strip()
+
+    rate_text = request.form.get(
+        "annual_interest_rate", ""
+    ).strip()
+
+    emi_text = request.form.get(
+        "monthly_emi", ""
+    ).strip()
+
+    extra_text = request.form.get(
+        "extra_monthly_payment", "0"
+    ).strip()
+
+    due_date_text = request.form.get(
+        "next_due_date", ""
+    ).strip()
+
+    if (
+        not loan_name
+        or len(loan_name) > 100
+        or len(lender) > 100
+    ):
+        flash("Enter valid loan and lender names.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    try:
+        principal = float(principal_text)
+        annual_rate = float(rate_text)
+        monthly_emi = float(emi_text)
+        extra_payment = float(extra_text)
+    except (ValueError, TypeError):
+        flash("Enter valid loan amounts and interest rate.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    if (
+        not math.isfinite(principal)
+        or not 0 < principal <= 1_000_000_000
+    ):
+        flash("Enter a valid outstanding loan balance.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    if (
+        not math.isfinite(annual_rate)
+        or not 0 <= annual_rate <= 100
+    ):
+        flash("Interest rate must be between 0% and 100%.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    if (
+        not math.isfinite(monthly_emi)
+        or not 0 < monthly_emi <= 1_000_000_000
+    ):
+        flash("Enter a valid monthly EMI.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    if (
+        not math.isfinite(extra_payment)
+        or not 0 <= extra_payment <= 1_000_000_000
+    ):
+        flash("Enter a valid extra monthly payment.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    try:
+        next_due_date = date.fromisoformat(due_date_text)
+    except (ValueError, TypeError):
+        flash("Enter a valid next payment date.", "error")
+        return redirect(url_for("savings_goals_page"))
+
+    regular_projection = simulate_loan_payoff(
+        principal,
+        annual_rate,
+        monthly_emi
+    )
+
+    accelerated_projection = simulate_loan_payoff(
+        principal,
+        annual_rate,
+        monthly_emi + extra_payment
+    )
+
+    if not accelerated_projection:
+        flash(
+            "Your EMI plus extra payment is not enough to repay "
+            "this loan under the entered interest rate. "
+            "Check the figures.",
+            "error"
+        )
+        return redirect(url_for("savings_goals_page"))
+
+    create_loan_plan(
+        session["user_id"],
+        loan_name,
+        lender,
+        principal,
+        annual_rate,
+        monthly_emi,
+        extra_payment,
+        next_due_date.isoformat()
+    )
+
+    flash("Loan added to EMI Freedom Planner!", "success")
+    return redirect(url_for("savings_goals_page"))
+
+
+@app.route(
+    "/loans/<int:loan_id>/delete",
+    methods=["POST"]
+)
+def delete_loan_plan_page(loan_id):
+
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    deleted = delete_loan_plan(
+        loan_id,
+        session["user_id"]
+    )
+
+    if deleted:
+        flash("Loan plan deleted.", "success")
+    else:
+        flash("Loan plan not found.", "error")
+
+    return redirect(url_for("savings_goals_page"))
 
 
 # ALL TRANSACTIONS
