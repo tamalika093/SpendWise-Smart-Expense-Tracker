@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+
+{% block title %}MoneyMap | SpendWise{% endblock %}
+
+{% block content %}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">YOUR FINANCIAL ROADMAP</p>
+        <h1>Your MoneyMap</h1>
+        <p class="page-subtitle">
+            Plan your payments and understand how much you can safely spend.
+        </p>
+    </div>
+</section>
+
+<section class="safe-spend-summary-grid">
+
+    <article class="safe-spend-card">
+        <span class="safe-spend-label">Current Balance</span>
+        <h2>₹{{ "%.2f"|format(overview.current_balance) }}</h2>
+        <p>Based on your recorded transactions</p>
+    </article>
+
+    <article class="safe-spend-card">
+        <span class="safe-spend-label">Upcoming Obligations</span>
+        <h2>₹{{ "%.2f"|format(overview.obligations_total) }}</h2>
+        <p>Unpaid payments due by payday</p>
+    </article>
+
+    <article class="safe-spend-card">
+        <span class="safe-spend-label">Projected Pre-Payday Balance</span>
+        <h2>₹{{ "%.2f"|format(overview.projected_balance) }}</h2>
+        <p>After the listed unpaid obligations</p>
+    </article>
+
+    <article class="safe-spend-card safe-spend-highlight">
+        <span class="safe-spend-label">Available to Spend</span>
+        <h2>₹{{ "%.2f"|format(overview.safe_to_spend) }}</h2>
+        <p>After your savings reserve</p>
+    </article>
+
+</section>
+
+{% if overview.configured %}
+<section class="safe-daily-panel">
+    <div>
+        <p class="safe-daily-label">YOUR DAILY SPENDING ALLOWANCE</p>
+        <h2>₹{{ "%.2f"|format(overview.daily_allowance) }}</h2>
+        <p>
+            Based on {{ overview.days_remaining }} remaining day(s)
+            until {{ overview.next_payday.strftime("%d %B %Y") }}.
+        </p>
+    </div>
+    <div class="safe-daily-icon">₹</div>
+</section>
+{% else %}
+<section class="safe-info-panel">
+    <h3>Set up your salary plan</h3>
+    <p>
+        Enter your monthly salary, next payday, and savings reserve
+        to calculate your Available to Spend amount.
+    </p>
+</section>
+{% endif %}
+
+<section class="safe-spend-layout">
+
+    <div class="panel safe-form-panel">
+        <div class="panel-heading">
+            <div>
+                <h3>Salary and Savings Plan</h3>
+                <p>Update your expected salary and next payday.</p>
+            </div>
+        </div>
+
+        <form
+            action="{{ url_for('save_salary_settings_page') }}"
+            method="POST"
+            class="safe-spend-form"
+        >
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+
+            <label for="monthly_salary">Monthly Salary (₹)</label>
+            <input
+                type="number"
+                id="monthly_salary"
+                name="monthly_salary"
+                min="0.01"
+                max="1000000000"
+                step="0.01"
+                required
+                value="{{ overview.monthly_salary if overview.configured else '' }}"
+                placeholder="Example: 35000"
+            >
+
+            <label for="next_payday">Next Payday</label>
+            <input
+                type="date"
+                id="next_payday"
+                name="next_payday"
+                min="{{ today }}"
+                required
+                value="{{ overview.next_payday.isoformat() if overview.next_payday else today }}"
+            >
+
+            <label for="savings_reserve">Savings Reserve (₹)</label>
+            <input
+                type="number"
+                id="savings_reserve"
+                name="savings_reserve"
+                min="0"
+                max="1000000000"
+                step="0.01"
+                required
+                value="{{ overview.savings_reserve if overview.configured else '0' }}"
+                placeholder="Example: 3000"
+            >
+
+            <p class="safe-form-help">
+                This reserve is subtracted before calculating your
+                Available to Spend amount.
+            </p>
+
+            <button type="submit" class="primary-button">
+                Save Financial Plan
+            </button>
+        </form>
+    </div>
+
+    <div class="panel safe-form-panel">
+        <div class="panel-heading">
+            <div>
+                <h3>Add a Fixed Payment</h3>
+                <p>Track EMIs, loans, and upcoming bills.</p>
+            </div>
+        </div>
+
+        <form
+            action="{{ url_for('add_obligation_page') }}"
+            method="POST"
+            class="safe-spend-form"
+        >
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token() }}"
+            >
+
+            <label for="obligation_name">Payment Name</label>
+            <input
+                type="text"
+                id="obligation_name"
+                name="name"
+                maxlength="100"
+                required
+                placeholder="Example: Home Rent"
+            >
+
+            <label for="obligation_type">Payment Type</label>
+            <select
+                id="obligation_type"
+                name="obligation_type"
+                required
+            >
+                <option value="">Select payment type</option>
+                <option value="EMI">EMI</option>
+                <option value="Loan">Loan</option>
+                <option value="Fixed Bill">Fixed Bill</option>
+            </select>
+
+            <label for="obligation_amount">Amount (₹)</label>
+            <input
+                type="number"
+                id="obligation_amount"
+                name="amount"
+                min="0.01"
+                max="1000000000"
+                step="0.01"
+                required
+                placeholder="Example: 8000"
+            >
+
+            <label for="obligation_due_date">Due Date</label>
+            <input
+                type="date"
+                id="obligation_due_date"
+                name="due_date"
+                required
+            >
+
+            <button type="submit" class="primary-button">
+                + Add Payment
+            </button>
+        </form>
+    </div>
+
+</section>
+
+<section class="panel safe-obligations-panel">
+    <div class="panel-heading">
+        <div>
+            <h3>Your Payment Obligations</h3>
+            <p>
+                Mark a payment as paid only after it is ready to be
+                recorded as an expense.
+            </p>
+        </div>
+    </div>
+
+    {% if overview.all_obligations %}
+    <div class="table-wrapper">
+        <table class="data-table safe-obligations-table">
+            <thead>
+                <tr>
+                    <th>Payment</th>
+                    <th>Type</th>
+                    <th>Due Date</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in overview.all_obligations %}
+                <tr>
+                    <td><strong>{{ item["name"] }}</strong></td>
+                    <td>{{ item["obligation_type"] }}</td>
+                    <td>{{ item["due_date"] }}</td>
+                    <td>₹{{ "%.2f"|format(item["amount"]) }}</td>
+
+                    <td>
+                        {% if item["is_paid"] %}
+                            <span class="obligation-status obligation-paid">
+                                Paid
+                            </span>
+                        {% elif item["due_date"] < today %}
+                            <span class="obligation-status obligation-overdue">
+                                Overdue
+                            </span>
+                        {% else %}
+                            <span class="obligation-status obligation-pending">
+                                Pending
+                            </span>
+                        {% endif %}
+                    </td>
+
+                    <td>
+                        <div class="obligation-actions">
+                            {% if not item["is_paid"] %}
+                            <form
+                                action="{{ url_for('mark_obligation_paid_page', obligation_id=item['id']) }}"
+                                method="POST"
+                                onsubmit="return confirm('Mark this payment as paid? SpendWise will automatically record it as an expense.');"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="{{ csrf_token() }}"
+                                >
+                                <button type="submit" class="paid-button">
+                                    Mark Paid
+                                </button>
+                            </form>
+                            {% endif %}
+
+                            <form
+                                action="{{ url_for('delete_obligation_page', obligation_id=item['id']) }}"
+                                method="POST"
+                                onsubmit="return confirm('Delete this payment obligation?');"
+                            >
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="{{ csrf_token() }}"
+                                >
+                                <button type="submit" class="obligation-delete-button">
+                                    Delete
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <h4>No payment obligations added</h4>
+        <p>Add your EMIs, loans, or fixed bills above.</p>
+    </div>
+    {% endif %}
+</section>
+
+<section class="safe-calculation-note">
+    <h3>How MoneyMap Works</h3>
+    <p>
+        <strong>Projected Balance</strong> =
+        Current Balance − Unpaid Obligations Due by Payday
+    </p>
+    <p>
+        <strong>Available to Spend</strong> =
+        Maximum of ₹0 and (Projected Balance − Savings Reserve)
+    </p>
+    <p>
+        <strong>Daily Allowance</strong> =
+        Available to Spend ÷ Remaining Days Until Payday
+    </p>
+    <p>
+        Expected salary is displayed as planning information.
+        It is not added to your current balance before you record
+        the salary as an income transaction.
+    </p>
+</section>
+
+{% endblock %}

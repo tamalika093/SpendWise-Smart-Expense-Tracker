@@ -89,6 +89,46 @@ def initialize_database():
         );
     """)
 
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS salary_settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                monthly_salary REAL NOT NULL CHECK(monthly_salary > 0),
+                next_payday TEXT NOT NULL,
+                savings_reserve REAL NOT NULL DEFAULT 0
+                    CHECK(savings_reserve >= 0),
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS financial_obligations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                amount REAL NOT NULL CHECK(amount > 0),
+                obligation_type TEXT NOT NULL
+                    CHECK(obligation_type IN ('EMI', 'Loan', 'Fixed Bill')),
+                due_date TEXT NOT NULL,
+                is_paid INTEGER NOT NULL DEFAULT 0
+                    CHECK(is_paid IN (0, 1)),
+                paid_at TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id)
+                    ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_obligations_user_due
+            ON financial_obligations(user_id, due_date, is_paid)
+        """)
+        
+
         # Improve user-specific transaction queries.
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_transactions_user_date
@@ -524,3 +564,166 @@ def get_user_budget_overview(user_id, month_start, next_month_start):
         })
 
     return overview
+
+# ==========================================
+# SAFE-TO-SPEND AND FINANCIAL OBLIGATIONS
+# ==========================================
+
+def save_salary_plan(user_id, monthly_salary, next_payday, savings_reserve):
+    with get_db_connection() as conn:
+        conn.execute("""
+            INSERT INTO salary_settings (
+                user_id,
+                monthly_salary,
+                next_payday,
+                savings_reserve
+            )
+            VALUES (?, ?, ?, ?)
+
+            ON CONFLICT(user_id)
+            DO UPDATE SET
+                monthly_salary = excluded.monthly_salary,
+                next_payday = excluded.next_payday,
+                savings_reserve = excluded.savings_reserve,
+                updated_at = CURRENT_TIMESTAMP
+        """, (
+            user_id,
+            monthly_salary,
+            next_payday,
+            savings_reserve
+        ))
+
+
+def get_salary_plan(user_id):
+    with get_db_connection() as conn:
+        plan = conn.execute("""
+            SELECT
+                monthly_salary,
+                next_payday,
+                savings_reserve
+            FROM salary_settings
+            WHERE user_id = ?
+        """, (user_id,)).fetchone()
+
+    return plan
+
+
+def add_financial_obligation(
+    user_id,
+    name,
+    amount,
+    obligation_type,
+    due_date
+):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            INSERT INTO financial_obligations (
+                user_id,
+                name,
+                amount,
+                obligation_type,
+                due_date
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            user_id,
+            name,
+            amount,
+            obligation_type,
+            due_date
+        ))
+
+        return cursor.lastrowid
+
+
+def get_user_obligations(user_id):
+    with get_db_connection() as conn:
+        obligations = conn.execute("""
+            SELECT
+                id,
+                name,
+                amount,
+                obligation_type,
+                due_date,
+                is_paid,
+                paid_at
+            FROM financial_obligations
+            WHERE user_id = ?
+            ORDER BY
+                is_paid ASC,
+                due_date ASC,
+                id DESC
+        """, (user_id,)).fetchall()
+
+    return obligations
+
+
+def mark_financial_obligation_paid(
+    obligation_id,
+    user_id,
+    paid_date
+):
+    with get_db_connection() as conn:
+
+        obligation = conn.execute("""
+            SELECT name, amount, is_paid
+            FROM financial_obligations
+            WHERE id = ? AND user_id = ?
+        """, (
+            obligation_id,
+            user_id
+        )).fetchone()
+
+        if obligation is None or obligation["is_paid"]:
+            return False
+
+        cursor = conn.execute("""
+            UPDATE financial_obligations
+            SET
+                is_paid = 1,
+                paid_at = ?
+            WHERE id = ?
+              AND user_id = ?
+              AND is_paid = 0
+        """, (
+            paid_date,
+            obligation_id,
+            user_id
+        ))
+
+        if cursor.rowcount != 1:
+            return False
+
+        # Record the payment as an expense automatically.
+        # This updates the user's available balance.
+        conn.execute("""
+            INSERT INTO transactions (
+                user_id,
+                amount,
+                transaction_type,
+                category,
+                description,
+                transaction_date
+            )
+            VALUES (?, ?, 'expense', 'Other', ?, ?)
+        """, (
+            user_id,
+            obligation["amount"],
+            f"Payment: {obligation['name']}",
+            paid_date
+        ))
+
+        return True
+
+
+def delete_financial_obligation(obligation_id, user_id):
+    with get_db_connection() as conn:
+        cursor = conn.execute("""
+            DELETE FROM financial_obligations
+            WHERE id = ? AND user_id = ?
+        """, (
+            obligation_id,
+            user_id
+        ))
+
+        return cursor.rowcount > 0

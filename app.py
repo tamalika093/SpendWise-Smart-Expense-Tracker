@@ -31,7 +31,13 @@ from database import (
     get_expense_breakdown,
     save_user_budget,
     delete_user_budget,
-    get_user_budget_overview
+    get_user_budget_overview,
+    save_salary_plan,
+    get_salary_plan,
+    add_financial_obligation,
+    get_user_obligations,
+    mark_financial_obligation_paid,
+    delete_financial_obligation
 )
 
 
@@ -113,6 +119,87 @@ def get_current_month_range():
         month_start.isoformat(),
         next_month_start.isoformat()
     )
+
+
+def build_safe_to_spend_overview(user_id):
+    today = date.today()
+
+    summary = get_transaction_summary(user_id)
+    salary_plan = get_salary_plan(user_id)
+    all_obligations = get_user_obligations(user_id)
+
+    current_balance = float(summary["balance"])
+
+    if salary_plan is None:
+        return {
+            "configured": False,
+            "current_balance": current_balance,
+            "monthly_salary": 0,
+            "next_payday": None,
+            "savings_reserve": 0,
+            "obligations_total": 0,
+            "projected_balance": current_balance,
+            "safe_to_spend": 0,
+            "daily_allowance": 0,
+            "days_remaining": 0,
+            "due_obligations": [],
+            "all_obligations": all_obligations
+        }
+
+    next_payday = date.fromisoformat(
+        salary_plan["next_payday"]
+    )
+
+    # Include overdue unpaid obligations as well as those
+    # due between today and the next payday.
+    due_obligations = [
+        item for item in all_obligations
+        if not item["is_paid"]
+        and date.fromisoformat(item["due_date"]) <= next_payday
+    ]
+
+    obligations_total = sum(
+        float(item["amount"])
+        for item in due_obligations
+    )
+
+    savings_reserve = float(
+        salary_plan["savings_reserve"]
+    )
+
+    projected_balance = (
+        current_balance - obligations_total
+    )
+
+    safe_to_spend = max(
+        0,
+        projected_balance - savings_reserve
+    )
+
+    days_remaining = max(
+        1,
+        (next_payday - today).days + 1
+    )
+
+    daily_allowance = (
+        safe_to_spend / days_remaining
+    )
+
+    return {
+        "configured": True,
+        "current_balance": current_balance,
+        "monthly_salary": float(salary_plan["monthly_salary"]),
+        "next_payday": next_payday,
+        "savings_reserve": savings_reserve,
+        "obligations_total": obligations_total,
+        "projected_balance": projected_balance,
+        "safe_to_spend": safe_to_spend,
+        "daily_allowance": daily_allowance,
+        "days_remaining": days_remaining,
+        "due_obligations": due_obligations,
+        "all_obligations": all_obligations
+    }
+
 
 def validate_password(password):
     if not password:
@@ -356,6 +443,8 @@ def dashboard():
         next_month_start
     )
 
+    safe_to_spend = build_safe_to_spend_overview(user_id)
+
     chart_labels = [item["category"] for item in breakdown]
     chart_values = [item["total"] for item in breakdown]
 
@@ -366,7 +455,8 @@ def dashboard():
         transactions=transactions,
         chart_labels=chart_labels,
         chart_values=chart_values,
-        budget_overview=budget_overview
+        budget_overview=budget_overview,
+        safe_to_spend=safe_to_spend,
     )
 
 
@@ -481,6 +571,194 @@ def delete_budget_page(budget_id):
         flash("Budget not found.", "error")
 
     return redirect(url_for("budgets"))
+
+
+# ==========================================
+# SAFE-TO-SPEND PLANNER
+# ==========================================
+
+@app.route("/safe-to-spend")
+def safe_to_spend_page():
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    overview = build_safe_to_spend_overview(
+        session["user_id"]
+    )
+
+    return render_template(
+        "safe_to_spend.html",
+        overview=overview,
+        today=date.today().isoformat()
+    )
+
+
+@app.route("/safe-to-spend/salary", methods=["POST"])
+def save_salary_settings_page():
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    user_id = session["user_id"]
+
+    salary_text = request.form.get(
+        "monthly_salary", ""
+    ).strip()
+
+    payday_text = request.form.get(
+        "next_payday", ""
+    ).strip()
+
+    reserve_text = request.form.get(
+        "savings_reserve", "0"
+    ).strip()
+
+    try:
+        monthly_salary = float(salary_text)
+        savings_reserve = float(reserve_text)
+    except (ValueError, TypeError):
+        flash("Enter valid salary and savings amounts.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    if (
+        not math.isfinite(monthly_salary)
+        or not 0 < monthly_salary <= 1_000_000_000
+    ):
+        flash("Enter a valid monthly salary greater than ₹0.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    if (
+        not math.isfinite(savings_reserve)
+        or not 0 <= savings_reserve <= 1_000_000_000
+    ):
+        flash("Enter a valid savings reserve.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    try:
+        next_payday = date.fromisoformat(payday_text)
+    except (ValueError, TypeError):
+        flash("Enter a valid next payday.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    if next_payday < date.today():
+        flash("Next payday cannot be in the past.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    save_salary_plan(
+        user_id,
+        monthly_salary,
+        next_payday.isoformat(),
+        savings_reserve
+    )
+
+    flash("Salary plan saved successfully!", "success")
+    return redirect(url_for("safe_to_spend_page"))
+
+
+@app.route("/safe-to-spend/obligations", methods=["POST"])
+def add_obligation_page():
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    name = request.form.get("name", "").strip()
+    amount_text = request.form.get("amount", "").strip()
+    obligation_type = request.form.get(
+        "obligation_type", ""
+    ).strip()
+    due_date_text = request.form.get(
+        "due_date", ""
+    ).strip()
+
+    if not name or len(name) > 100:
+        flash("Enter a payment name of up to 100 characters.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    if obligation_type not in ("EMI", "Loan", "Fixed Bill"):
+        flash("Choose a valid payment type.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    try:
+        amount = float(amount_text)
+    except (ValueError, TypeError):
+        amount = 0
+
+    if (
+        not math.isfinite(amount)
+        or not 0 < amount <= 1_000_000_000
+    ):
+        flash("Enter a valid payment amount greater than ₹0.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    try:
+        due_date = date.fromisoformat(due_date_text)
+    except (ValueError, TypeError):
+        flash("Enter a valid payment due date.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    if due_date < date(1900, 1, 1):
+        flash("Enter a valid payment due date.", "error")
+        return redirect(url_for("safe_to_spend_page"))
+
+    add_financial_obligation(
+        session["user_id"],
+        name,
+        amount,
+        obligation_type,
+        due_date.isoformat()
+    )
+
+    flash("Payment obligation added successfully!", "success")
+    return redirect(url_for("safe_to_spend_page"))
+
+
+@app.route(
+    "/safe-to-spend/obligations/<int:obligation_id>/paid",
+    methods=["POST"]
+)
+def mark_obligation_paid_page(obligation_id):
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    paid = mark_financial_obligation_paid(
+        obligation_id,
+        session["user_id"],
+        date.today().isoformat()
+    )
+
+    if paid:
+        flash(
+            "Payment marked as paid and recorded as an expense.",
+            "success"
+        )
+    else:
+        flash("Payment not found or already paid.", "error")
+
+    return redirect(url_for("safe_to_spend_page"))
+
+
+@app.route(
+    "/safe-to-spend/obligations/<int:obligation_id>/delete",
+    methods=["POST"]
+)
+def delete_obligation_page(obligation_id):
+    if "user_id" not in session:
+        flash("Please log in first.", "error")
+        return redirect(url_for("login"))
+
+    deleted = delete_financial_obligation(
+        obligation_id,
+        session["user_id"]
+    )
+
+    if deleted:
+        flash("Payment obligation deleted.", "success")
+    else:
+        flash("Payment obligation not found.", "error")
+
+    return redirect(url_for("safe_to_spend_page"))
 
 
 # ALL TRANSACTIONS

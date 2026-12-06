@@ -138,6 +138,61 @@
 
     {% endif %}
 
+<!-- SAFE-TO-SPEND DASHBOARD PREVIEW -->
+<section class="panel safe-dashboard-panel">
+    <div class="panel-heading">
+        <div>
+            <h3>MoneyMap</h3>
+            <p><p>Know what you can afford before your next payday.</p></p>
+        </div>
+
+        <a href="{{ url_for('safe_to_spend_page') }}" class="text-link">
+            Open MoneyMap →
+        </a>
+    </div>
+
+    {% if safe_to_spend.configured %}
+    <div class="safe-dashboard-grid">
+
+        <div class="safe-dashboard-item">
+            <span>Available to Spend</span>
+            <strong>
+                ₹{{ "%.2f"|format(safe_to_spend.safe_to_spend) }}
+            </strong>
+        </div>
+
+        <div class="safe-dashboard-item">
+            <span>Daily Allowance</span>
+            <strong>
+                ₹{{ "%.2f"|format(safe_to_spend.daily_allowance) }}
+            </strong>
+        </div>
+
+        <div class="safe-dashboard-item">
+            <span>Upcoming Payments</span>
+            <strong>
+                ₹{{ "%.2f"|format(safe_to_spend.obligations_total) }}
+            </strong>
+        </div>
+
+        <div class="safe-dashboard-item">
+            <span>Next Payday</span>
+            <strong>
+                {{ safe_to_spend.next_payday.strftime("%d %b %Y") }}
+            </strong>
+        </div>
+
+    </div>
+    {% else %}
+    <div class="budget-empty-preview">
+        <p>Set up your salary and payday to calculate your safe-to-spend amount.</p>
+        <a href="{{ url_for('safe_to_spend_page') }}" class="primary-button">
+            Set Up MoneyMap
+        </a>
+    </div>
+    {% endif %}
+</section>
+
 </section>
 
 <section class="dashboard-grid">

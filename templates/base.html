@@ -105,6 +105,17 @@
                     Budgets
                 </a>
 
+                <a href="{{ url_for('safe_to_spend_page') }}"
+                    class="{% if request.endpoint in [
+                    'safe_to_spend_page',
+                    'save_salary_settings_page',
+                    'add_obligation_page',
+                    'mark_obligation_paid_page',
+                    'delete_obligation_page'
+                    ] %}active{% endif %}">
+                    MoneyMap
+                </a>
+
             </nav>
 
             <div class="nav-user">

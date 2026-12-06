@@ -1936,3 +1936,354 @@ textarea {
         text-align: center;
     }
 }
+
+/* =====================================
+   SAFE-TO-SPEND PLANNER
+===================================== */
+
+.safe-spend-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 17px;
+    margin-bottom: 22px;
+}
+
+.safe-spend-card {
+    min-width: 0;
+    padding: 21px;
+    border: 1px solid #e1e8f2;
+    border-radius: 15px;
+    background: #ffffff;
+    box-shadow: 0 7px 22px rgba(30, 64, 120, .06);
+}
+
+.safe-spend-label {
+    display: block;
+    margin-bottom: 13px;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.safe-spend-card h2 {
+    margin: 0 0 9px;
+    color: #172554;
+    font-size: clamp(19px, 2vw, 25px);
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.safe-spend-card p {
+    margin: 0;
+    color: #7b879b;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.safe-spend-highlight {
+    background: linear-gradient(145deg, #172554, #304c94);
+}
+
+.safe-spend-highlight .safe-spend-label,
+.safe-spend-highlight p {
+    color: #dbe5ff;
+}
+
+.safe-spend-highlight h2 {
+    color: #ffffff;
+}
+
+.safe-daily-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 24px;
+    padding: 25px 28px;
+    border: 1px solid #cbdcfb;
+    border-radius: 15px;
+    background: linear-gradient(120deg, #eff6ff, #f4f0ff);
+}
+
+.safe-daily-label {
+    margin-bottom: 7px;
+    color: #4169e1;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .7px;
+}
+
+.safe-daily-panel h2 {
+    margin: 0 0 7px;
+    color: #172554;
+    font-size: 32px;
+    font-weight: 800;
+}
+
+.safe-daily-panel p {
+    margin: 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.safe-daily-icon {
+    display: grid;
+    width: 58px;
+    height: 58px;
+    flex: 0 0 58px;
+    place-items: center;
+    border-radius: 16px;
+    background: #ffffff;
+    color: #4169e1;
+    font-size: 27px;
+    font-weight: 800;
+    box-shadow: 0 5px 15px rgba(30, 64, 120, .08);
+}
+
+.safe-info-panel {
+    margin-bottom: 24px;
+    padding: 20px 23px;
+    border-left: 4px solid #4169e1;
+    border-radius: 10px;
+    background: #eff6ff;
+}
+
+.safe-info-panel h3 {
+    margin: 0 0 7px;
+    color: #172554;
+    font-size: 16px;
+}
+
+.safe-info-panel p {
+    margin: 0;
+    color: #52627c;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.safe-spend-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    margin-bottom: 24px;
+}
+
+.safe-form-panel {
+    min-width: 0;
+}
+
+.safe-spend-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.safe-spend-form label {
+    margin-top: 5px;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.safe-spend-form input,
+.safe-spend-form select {
+    width: 100%;
+    min-height: 43px;
+    padding: 10px 12px;
+    border: 1px solid #dbe3ef;
+    border-radius: 9px;
+    outline: none;
+    background: #f8faff;
+    color: #172554;
+    font-family: inherit;
+    font-size: 13px;
+}
+
+.safe-spend-form input:focus,
+.safe-spend-form select:focus {
+    border-color: #4169e1;
+    box-shadow: 0 0 0 3px rgba(65, 105, 225, .11);
+}
+
+.safe-spend-form .primary-button {
+    width: 100%;
+    min-height: 43px;
+    margin-top: 10px;
+    border: 0;
+    cursor: pointer;
+}
+
+.safe-form-help {
+    margin: 2px 0;
+    color: #7b879b;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.safe-obligations-panel {
+    margin-bottom: 24px;
+}
+
+.safe-obligations-table {
+    min-width: 760px;
+}
+
+.obligation-status {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.obligation-paid {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.obligation-pending {
+    background: #e8f0ff;
+    color: #2456c5;
+}
+
+.obligation-overdue {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.obligation-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.obligation-actions form {
+    margin: 0;
+}
+
+.paid-button,
+.obligation-delete-button {
+    min-height: 32px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.paid-button {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.paid-button:hover {
+    background: #bbf7d0;
+}
+
+.obligation-delete-button {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.obligation-delete-button:hover {
+    background: #fecaca;
+}
+
+.safe-calculation-note {
+    margin: 0 0 30px;
+    padding: 21px 24px;
+    border: 1px solid #e1e8f2;
+    border-radius: 13px;
+    background: #ffffff;
+}
+
+.safe-calculation-note h3 {
+    margin: 0 0 14px;
+    color: #172554;
+    font-size: 16px;
+}
+
+.safe-calculation-note p {
+    margin: 8px 0;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.safe-calculation-note strong {
+    color: #334155;
+}
+
+.safe-dashboard-panel {
+    margin-bottom: 24px;
+}
+
+.safe-dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 13px;
+    margin-top: 18px;
+}
+
+.safe-dashboard-item {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid #e1e8f2;
+    border-radius: 11px;
+    background: #f8faff;
+}
+
+.safe-dashboard-item span {
+    display: block;
+    margin-bottom: 9px;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.safe-dashboard-item strong {
+    display: block;
+    color: #172554;
+    font-size: 18px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+    .safe-spend-summary-grid,
+    .safe-dashboard-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .safe-spend-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .safe-spend-summary-grid,
+    .safe-dashboard-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .safe-spend-card {
+        padding: 18px;
+    }
+
+    .safe-daily-panel {
+        padding: 20px;
+    }
+
+    .safe-daily-panel h2 {
+        font-size: 27px;
+    }
+
+    .safe-calculation-note {
+        padding: 18px;
+    }
+}
